@@ -39,6 +39,42 @@ contract AddAsset_NativeTokenAM_Fuzz_Test is NativeTokenAM_Fuzz_Test {
         nativeTokenAM.addAsset(asset, oraclesNativeTokenToUsd);
     }
 
+    function testFuzz_Revert_addAsset_ZeroOracles(address asset, bytes32 oracleSequence) public {
+        // Given: A sequence without oracles.
+        oracleSequence = oracleSequence << 2;
+
+        // When: Calling addAsset(asset, oracleSequence).
+        // Then: It reverts with Min1Oracle.
+        vm.prank(users.owner);
+        vm.expectRevert(RegistryErrors.Min1Oracle.selector);
+        nativeTokenAM.addAsset(asset, oracleSequence);
+    }
+
+    function testFuzz_Revert_addAsset_UnknownOracle(address asset, bool baseToQuoteAsset, uint80 oracleId) public {
+        // Given: An oracle not added to the "Registry".
+        uint80[] memory oracleIds = new uint80[](1);
+        oracleIds[0] = uint80(bound(oracleId, registry.getOracleCounter(), type(uint80).max));
+        bool[] memory directions = new bool[](1);
+        directions[0] = baseToQuoteAsset;
+
+        // When: Calling addAsset(asset, oracleSequence).
+        // Then: It reverts.
+        vm.prank(users.owner);
+        vm.expectRevert(bytes(""));
+        nativeTokenAM.addAsset(asset, BitPackingLib.pack(directions, oracleIds));
+    }
+
+    function testFuzz_Revert_addAsset_InactiveOracle(address asset, uint32 timePassed) public {
+        // Given: The last round of the oracle is at least its cut-off time old.
+        vm.warp(block.timestamp + bound(timePassed, 2 days, type(uint32).max));
+
+        // When: Calling addAsset(asset, oracleSequence).
+        // Then: It reverts with BadOracleSequence.
+        vm.prank(users.owner);
+        vm.expectRevert(PrimaryAM.BadOracleSequence.selector);
+        nativeTokenAM.addAsset(asset, oraclesNativeTokenToUsd);
+    }
+
     function testFuzz_Revert_addAsset_BadOracleSequence(address asset) public {
         vm.assume(asset != address(mockERC20.stable1));
         vm.assume(asset != address(mockERC20.stable2));

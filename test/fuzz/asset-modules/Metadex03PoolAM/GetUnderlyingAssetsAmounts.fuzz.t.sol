@@ -6,6 +6,7 @@ pragma solidity ^0.8.0;
 
 import { AssetValueAndRiskFactors } from "../../../../src/libraries/AssetValuationLib.sol";
 import { Metadex03PoolAM_Fuzz_Test, FixedPointMathLib, FullMath, ERC20Mock } from "./_Metadex03PoolAM.fuzz.t.sol";
+import { stdError } from "../../../../lib/forge-std/src/StdError.sol";
 import { StdStorage, stdStorage } from "../../../../lib/forge-std/src/Test.sol";
 
 /**
@@ -25,6 +26,34 @@ contract GetUnderlyingAssetsAmounts_Metadex03PoolAM_Fuzz_Test is Metadex03PoolAM
     /* ///////////////////////////////////////////////////////////////
                               TESTS
     /////////////////////////////////////////////////////////////// */
+
+    function testFuzz_Revert_getUnderlyingAssetsAmounts_Volatile_KOverflows(TestVariables memory testVars) public {
+        // Given: A volatile pool in a valid state, with the fuzzed reserve seeds kept aside.
+        uint256 reserve0Seed = testVars.reserve0;
+        uint256 reserve1Seed = testVars.reserve1;
+        testVars = givenValidTestVarsVolatile(testVars);
+        testVars = initAndSetValidStateInPoolFixture(testVars);
+
+        // And: The product of both reserves exceeds uint256.
+        reserve0Seed = bound(reserve0Seed, 2, type(uint256).max);
+        reserve1Seed = bound(reserve1Seed, type(uint256).max / reserve0Seed + 1, type(uint256).max);
+        stdstore.target(address(metadex03Pool)).sig(metadex03Pool.reserve0.selector).checked_write(reserve0Seed);
+        stdstore.target(address(metadex03Pool)).sig(metadex03Pool.reserve1.selector).checked_write(reserve1Seed);
+        // forge-lint: disable-next-item(unsafe-typecast)
+        bytes32 assetKey = bytes32(abi.encodePacked(uint96(0), address(metadex03Pool)));
+        bytes32[] memory underlyingAssetKeys = new bytes32[](2);
+        // forge-lint: disable-next-item(unsafe-typecast)
+        underlyingAssetKeys[0] = bytes32(abi.encodePacked(uint96(0), testVars.token0));
+        // forge-lint: disable-next-item(unsafe-typecast)
+        underlyingAssetKeys[1] = bytes32(abi.encodePacked(uint96(0), testVars.token1));
+
+        // When: The underlying asset amounts are queried.
+        // Then: It reverts, the invariant k of the pool overflows.
+        vm.expectRevert(stdError.arithmeticError);
+        metadex03PoolAM.getUnderlyingAssetsAmounts(
+            address(creditorUsd), assetKey, testVars.assetAmount, underlyingAssetKeys
+        );
+    }
 
     function testFuzz_Revert_getUnderlyingAssetsAmounts_Volatile_OverflowReserve0(TestVariables memory testVars)
         public
@@ -396,18 +425,19 @@ contract GetUnderlyingAssetsAmounts_Metadex03PoolAM_Fuzz_Test is Metadex03PoolAM
 
         // And: The amounts are in balance with the external prices, where rounding does not dominate.
         if (underlyingAssetsAmounts[0] > 1e4 && underlyingAssetsAmounts[1] > 1e4) {
-            if (
-                underlyingAssetsAmounts[0] > underlyingAssetsAmounts[1]
-                    && 1e18 * testVars.priceToken1 / testVars.priceToken0 < type(uint256).max / 1e18
-                    && underlyingAssetsAmounts[0]
-                        < type(uint256).max / 10 ** (18 + testVars.decimals1 - testVars.decimals0)
-            ) {
-                assertApproxEqRel(
-                    10 ** (18 + testVars.decimals1 - testVars.decimals0) * underlyingAssetsAmounts[0]
-                        / underlyingAssetsAmounts[1],
-                    1e18 * testVars.priceToken1 / testVars.priceToken0,
-                    1e16
-                );
+            if (testVars.priceToken1 >= testVars.priceToken0) {
+                if (
+                    1e18 * testVars.priceToken1 / testVars.priceToken0 < type(uint256).max / 1e18
+                        && underlyingAssetsAmounts[0]
+                            < type(uint256).max / 10 ** (18 + testVars.decimals1 - testVars.decimals0)
+                ) {
+                    assertApproxEqRel(
+                        10 ** (18 + testVars.decimals1 - testVars.decimals0) * underlyingAssetsAmounts[0]
+                            / underlyingAssetsAmounts[1],
+                        1e18 * testVars.priceToken1 / testVars.priceToken0,
+                        1e16
+                    );
+                }
             } else if (
                 1e18 * testVars.priceToken0 / testVars.priceToken1 < type(uint256).max / 1e18
                     && underlyingAssetsAmounts[1]
@@ -484,6 +514,28 @@ contract GetUnderlyingAssetsAmounts_Metadex03PoolAM_Fuzz_Test is Metadex03PoolAM
 
         // And: Precision loss can only underestimate the invariant k.
         assertGe(k, trustedReserve0 * trustedReserve1);
+    }
+
+    function testFuzz_Success_getUnderlyingAssetsAmounts_Volatile_Balanced(TestVariables memory testVars) public {
+        // Given: A volatile pool, both reserves have the same usd value.
+        testVars = stageBalancedVolatilePool(testVars);
+        // forge-lint: disable-next-item(unsafe-typecast)
+        bytes32 assetKey = bytes32(abi.encodePacked(uint96(0), address(metadex03Pool)));
+        bytes32[] memory underlyingAssetKeys = new bytes32[](2);
+        // forge-lint: disable-next-item(unsafe-typecast)
+        underlyingAssetKeys[0] = bytes32(abi.encodePacked(uint96(0), testVars.token0));
+        // forge-lint: disable-next-item(unsafe-typecast)
+        underlyingAssetKeys[1] = bytes32(abi.encodePacked(uint96(0), testVars.token1));
+
+        // When: The underlying asset amounts are queried.
+        (uint256[] memory underlyingAssetsAmounts,) = metadex03PoolAM.getUnderlyingAssetsAmounts(
+            address(creditorUsd), assetKey, testVars.assetAmount, underlyingAssetKeys
+        );
+
+        // Then: Both amounts are the pool reserves, pro rata the valued share of the supply.
+        uint256 totalSupply = metadex03Pool.totalSupply();
+        assertEq(underlyingAssetsAmounts[0], testVars.reserve0.mulDivDown(testVars.assetAmount, totalSupply));
+        assertEq(underlyingAssetsAmounts[1], testVars.reserve1.mulDivDown(testVars.assetAmount, totalSupply));
     }
 
     function testFuzz_Success_getUnderlyingAssetsAmounts_Stable_PricesTooFarApart(
@@ -627,6 +679,51 @@ contract GetUnderlyingAssetsAmounts_Metadex03PoolAM_Fuzz_Test is Metadex03PoolAM
         uint256 k = getK(testVars.reserve0, testVars.reserve1, 10 ** testVars.decimals0, 10 ** testVars.decimals1);
         uint256 kTrusted = getK(trustedReserve0, trustedReserve1, 10 ** testVars.decimals0, 10 ** testVars.decimals1);
         assertLe(kTrusted, k);
+    }
+
+    function testFuzz_Success_getUnderlyingAssetsAmounts_Stable_PerfectSquare(
+        TestVariables memory testVars,
+        bool token0Cheapest,
+        uint256 root
+    ) public {
+        // Given: A stable pool in a valid state.
+        testVars = givenValidTestVarsStable(testVars);
+
+        // And: The usd rates give t = root² - 1, t * (1 + t²) rounds up to the square of root.
+        root = bound(root, 2, 2e4);
+        uint256 t = root * root - 1;
+        (testVars.priceToken0, testVars.priceToken1) =
+            token0Cheapest ? (3 * t + 2, uint256(1e18)) : (uint256(1e18), 3 * t + 2);
+
+        // And: The state is persisted.
+        testVars = initAndSetValidStateInPoolFixture(testVars);
+        // forge-lint: disable-next-item(unsafe-typecast)
+        bytes32 assetKey = bytes32(abi.encodePacked(uint96(0), address(metadex03Pool)));
+        bytes32[] memory underlyingAssetKeys = new bytes32[](2);
+        // forge-lint: disable-next-item(unsafe-typecast)
+        underlyingAssetKeys[0] = bytes32(abi.encodePacked(uint96(0), testVars.token0));
+        // forge-lint: disable-next-item(unsafe-typecast)
+        underlyingAssetKeys[1] = bytes32(abi.encodePacked(uint96(0), testVars.token1));
+
+        // And: The pool is added to the AM.
+        vm.prank(users.owner);
+        metadex03PoolAM.addAsset(address(metadex03Pool));
+
+        // When: The underlying asset amounts are queried.
+        (uint256[] memory underlyingAssetsAmounts,) = metadex03PoolAM.getUnderlyingAssetsAmounts(
+            address(creditorUsd), assetKey, testVars.assetAmount, underlyingAssetKeys
+        );
+
+        // Then: The square root is exact, x = √(√k / root) and y = x * t.
+        uint256 x = getK(testVars.reserve0, testVars.reserve1, 10 ** testVars.decimals0, 10 ** testVars.decimals1);
+        x = FixedPointMathLib.sqrt(FullMath.mulDiv(FixedPointMathLib.sqrt(x), 1e36, root * 1e9));
+        uint256 y = x * t / 1e18;
+        (uint256 reserve0, uint256 reserve1) = token0Cheapest ? (x, y) : (y, x);
+        reserve0 = reserve0 / 10 ** (18 - testVars.decimals0);
+        reserve1 = reserve1 / 10 ** (18 - testVars.decimals1);
+        uint256 totalSupply = metadex03Pool.totalSupply();
+        assertEq(underlyingAssetsAmounts[0], reserve0.mulDivDown(testVars.assetAmount, totalSupply));
+        assertEq(underlyingAssetsAmounts[1], reserve1.mulDivDown(testVars.assetAmount, totalSupply));
     }
 
     function testFuzz_Success_getUnderlyingAssetsAmounts_Stable_ZeroRate0(TestVariables memory testVars) public {

@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { AssetValuationLib } from "../../../../src/libraries/AssetValuationLib.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
 import { Fuzz_Test } from "../../Fuzz.t.sol";
 import { IMetadex03V2Pool } from "../../../utils/fixtures/metadex03/interfaces/IMetadex03V2Pool.sol";
@@ -35,6 +36,15 @@ abstract contract WrappedMetadex03AM_Fuzz_Test is Fuzz_Test, Metadex03Fixture {
     IMetadex03V2Pool internal metadex03Pool;
     WrappedMetadex03AMExtension internal wrappedMetadex03AM;
     // forge-lint: disable-end(mixed-case-variable)
+
+    struct RiskFactors {
+        uint16 riskFactor;
+        uint16 riskFactorPool;
+        uint16 collateralFactor0;
+        uint16 collateralFactor1;
+        uint16 liquidationFactor0;
+        uint16 liquidationFactor1;
+    }
 
     /* ///////////////////////////////////////////////////////////////
                               SETUP
@@ -152,5 +162,92 @@ abstract contract WrappedMetadex03AM_Fuzz_Test is Fuzz_Test, Metadex03Fixture {
     function setClaimables(IMetadex03V2Pool pool_, address account, uint256 claimable0_, uint256 claimable1_) internal {
         stdstore.target(address(pool_)).sig(pool_.claimable0.selector).with_key(account).checked_write(claimable0_);
         stdstore.target(address(pool_)).sig(pool_.claimable1.selector).with_key(account).checked_write(claimable1_);
+    }
+
+    function _addPool(address tokenA, address tokenB) internal returns (IMetadex03V2Pool pool) {
+        // Stages a volatile pool that is allowed in the Registry and in the Asset Module.
+        pool = createPoolMetadex03(tokenA, tokenB, false);
+        vm.prank(users.owner);
+        metadex03PoolAM.addAsset(address(pool));
+        wrappedMetadex03AM.addAsset(address(pool));
+    }
+
+    // forge-lint: disable-next-item(reentrancy-no-eth)
+    function _mintPosition(IMetadex03V2Pool pool, address account, uint128 amount)
+        internal
+        returns (uint256 positionId)
+    {
+        // Stages a position that wraps liquidity the account holds.
+        vm.startPrank(account);
+        pool.approve(address(wrappedMetadex03AM), amount);
+        positionId = wrappedMetadex03AM.mint(address(pool), amount);
+        vm.stopPrank();
+    }
+
+    function _accrueFees(IMetadex03V2Pool pool, uint256 fee0, uint256 fee1) internal {
+        // Stages the fees of the wrapped liquidity that the Asset Module can claim from the pool.
+        setClaimables(pool, address(wrappedMetadex03AM), fee0, fee1);
+        deal(pool.token0(), pool.poolFees(), fee0, true);
+        deal(pool.token1(), pool.poolFees(), fee1, true);
+    }
+
+    function stageWrappedPosition(uint256 reserve, uint128 amount, uint256 fee0, uint256 fee1)
+        internal
+        returns (uint256 positionId, uint128 amount_, uint256 fee0_, uint256 fee1_)
+    {
+        // Stages a position in a balanced pool that accrued fees, all exposures fit in uint112.
+        metadex03Pool = _addPool(address(asset0), address(asset1));
+        reserve = bound(reserve, 2 * MINIMUM_LIQUIDITY, type(uint112).max / 8);
+        addLiquidityMetadex03(metadex03Pool, reserve, reserve, users.accountOwner);
+        amount_ = uint128(bound(amount, 1, metadex03Pool.balanceOf(users.accountOwner)));
+        positionId = _mintPosition(metadex03Pool, users.accountOwner, amount_);
+
+        fee0_ = bound(fee0, 0, uint256(type(uint128).max) * amount_ / 1e18);
+        fee0_ = bound(fee0_, 0, type(uint112).max / 8);
+        fee1_ = bound(fee1, 0, uint256(type(uint128).max) * amount_ / 1e18);
+        fee1_ = bound(fee1_, 0, type(uint112).max / 8);
+        _accrueFees(metadex03Pool, fee0_, fee1_);
+    }
+
+    function stageRiskFactors(IMetadex03V2Pool pool, RiskFactors memory riskFactors)
+        internal
+        returns (RiskFactors memory)
+    {
+        // Stages the risk factors of the creditor for the pool tokens and for both asset modules.
+        riskFactors.riskFactor = uint16(bound(riskFactors.riskFactor, 0, AssetValuationLib.ONE_4));
+        riskFactors.riskFactorPool = uint16(bound(riskFactors.riskFactorPool, 0, AssetValuationLib.ONE_4));
+        riskFactors.liquidationFactor0 = uint16(bound(riskFactors.liquidationFactor0, 0, AssetValuationLib.ONE_4));
+        riskFactors.liquidationFactor1 = uint16(bound(riskFactors.liquidationFactor1, 0, AssetValuationLib.ONE_4));
+        riskFactors.collateralFactor0 = uint16(bound(riskFactors.collateralFactor0, 0, riskFactors.liquidationFactor0));
+        riskFactors.collateralFactor1 = uint16(bound(riskFactors.collateralFactor1, 0, riskFactors.liquidationFactor1));
+
+        address token0 = pool.token0();
+        address token1 = pool.token1();
+        vm.startPrank(users.riskManager);
+        registry.setRiskParametersOfPrimaryAsset(
+            address(creditorUsd),
+            token0,
+            0,
+            type(uint112).max,
+            riskFactors.collateralFactor0,
+            riskFactors.liquidationFactor0
+        );
+        registry.setRiskParametersOfPrimaryAsset(
+            address(creditorUsd),
+            token1,
+            0,
+            type(uint112).max,
+            riskFactors.collateralFactor1,
+            riskFactors.liquidationFactor1
+        );
+        registry.setRiskParametersOfDerivedAM(
+            address(creditorUsd), address(metadex03PoolAM), type(uint112).max, riskFactors.riskFactorPool
+        );
+        registry.setRiskParametersOfDerivedAM(
+            address(creditorUsd), address(wrappedMetadex03AM), type(uint112).max, riskFactors.riskFactor
+        );
+        vm.stopPrank();
+
+        return riskFactors;
     }
 }

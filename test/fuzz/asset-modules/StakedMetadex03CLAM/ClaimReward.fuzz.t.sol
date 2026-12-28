@@ -90,6 +90,26 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         stakedMetadex03CLAM.claimReward(assetId);
     }
 
+    function testFuzz_Revert_claimReward_ChainPaused_NonZeroEarned(
+        StakedSlipstreamAM.PositionState memory position,
+        uint256 emissions,
+        int24 tick
+    ) public {
+        // Given: A staked position whose emissions exceed the wei its share can round away.
+        emissions = bound(emissions, 2, MAX_BASE_RATE);
+        uint256 assetId = _initStakedPositionWithEarned(position, emissions, tick);
+        assertGt(gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId)), 0);
+
+        // And: The chain is paused.
+        setChainStatus(ILeafVoter.ChainStatus.Paused);
+
+        // When: The liquidity provider claims the reward.
+        // Then: It reverts.
+        vm.prank(users.liquidityProvider);
+        vm.expectRevert(ILeafVoter.ChainNotActiveOrSunset.selector);
+        stakedMetadex03CLAM.claimReward(assetId);
+    }
+
     function testFuzz_Revert_claimReward_ChainSuspended_NonZeroEarned(
         StakedSlipstreamAM.PositionState memory position,
         uint256 emissions,
@@ -164,7 +184,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         addEmissionsToGaugeMetadex03CL(pool, address(gauge), rewardsExpected);
 
         // And: The reward is earned.
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 rewardGrowthGlobalX128Current;
         unchecked {
             rewardGrowthGlobalX128Current = rewardGrowthGlobalX128Last + rewardGrowthDeltaX128;
@@ -184,6 +204,33 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         // And: The reward is returned and paid to the owner.
         assertEq(rewards, rewardsExpected);
         assertEq(ERC20(receiptToken).balanceOf(users.liquidityProvider), rewardsExpected);
+    }
+
+    function testFuzz_Success_claimReward_Leaf_ChainSunset(
+        StakedSlipstreamAM.PositionState memory position,
+        uint256 emissions,
+        int24 tick
+    ) public {
+        // Given: A staked position whose emissions exceed the wei its share can round away.
+        emissions = bound(emissions, 2, MAX_BASE_RATE);
+        uint256 assetId = _initStakedPositionWithEarned(position, emissions, tick);
+        uint256 earned = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId));
+        assertGt(earned, 0);
+
+        // And: The chain is sunset.
+        setChainStatus(ILeafVoter.ChainStatus.Sunset);
+
+        // When: The liquidity provider claims the reward.
+        vm.prank(users.liquidityProvider);
+        uint256 rewards = stakedMetadex03CLAM.claimReward(assetId);
+
+        // Then: The earned emissions are paid to the owner.
+        assertEq(rewards, earned);
+        assertEq(ERC20(receiptToken).balanceOf(users.liquidityProvider), earned);
+
+        // And: The position stays staked and earns nothing anymore.
+        assertEq(metadex03PositionManager.ownerOf(assetId), address(gauge));
+        assertEq(stakedMetadex03CLAM.rewardOf(assetId), 0);
     }
 
     function testFuzz_Success_claimReward_Root_NonZeroReward(
@@ -209,7 +256,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         addEmissionsToGaugeMetadex03CL(pool, address(gauge), rewardsExpected);
 
         // And: The reward is earned.
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 rewardGrowthGlobalX128Current;
         unchecked {
             rewardGrowthGlobalX128Current = rewardGrowthGlobalX128Last + rewardGrowthDeltaX128;
@@ -259,6 +306,37 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         assertEq(ERC20(rootToken).balanceOf(users.liquidityProvider), rewardsExpected);
     }
 
+    function testFuzz_Success_claimReward_Leaf_GaugeOfPoolReplaced(
+        StakedSlipstreamAM.PositionState memory position,
+        uint256 emissions,
+        address gaugeNew,
+        int24 tick
+    ) public {
+        // Given: A staked position whose emissions exceed the wei its share can round away.
+        emissions = bound(emissions, 2, MAX_BASE_RATE);
+        uint256 assetId = _initStakedPositionWithEarned(position, emissions, tick);
+        uint256 earned = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId));
+        assertGt(earned, 0);
+
+        // And: Another gauge is mapped to the pool.
+        vm.assume(gaugeNew != address(gauge));
+        stdstore.target(address(stakedMetadex03CLAM))
+            .sig(stakedMetadex03CLAM.poolToGauge.selector)
+            .with_key(address(pool))
+            .checked_write(gaugeNew);
+
+        // When: The liquidity provider claims the reward.
+        vm.prank(users.liquidityProvider);
+        uint256 rewards = stakedMetadex03CLAM.claimReward(assetId);
+
+        // Then: The owner received the emissions of the gauge it was staked in.
+        assertEq(rewards, earned);
+        assertEq(ERC20(receiptToken).balanceOf(users.liquidityProvider), earned);
+
+        // And: The position stays staked in that gauge.
+        assertEq(metadex03PositionManager.ownerOf(assetId), address(gauge));
+    }
+
     function testFuzz_Success_claimReward_Leaf_ZeroReward(StakedSlipstreamAM.PositionState memory position, int24 tick)
         public
     {
@@ -270,11 +348,37 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         uint256 assetId = _stakePosition(position);
 
         // When: The liquidity provider claims the reward.
+        // Then: No reward token is transferred.
+        vm.expectCall(receiptToken, abi.encodeWithSelector(ERC20.transfer.selector), 0);
+        vm.prank(users.liquidityProvider);
+        uint256 rewards = stakedMetadex03CLAM.claimReward(assetId);
+
+        // And: No reward is returned.
+        assertEq(rewards, 0);
+    }
+
+    function testFuzz_Success_claimReward_Leaf_ChainNotMintable_ZeroEarned(
+        StakedSlipstreamAM.PositionState memory position,
+        int24 tick,
+        bool paused
+    ) public {
+        // Given: A staked position of the liquidity provider, on a gauge that accrued nothing.
+        // forge-lint: disable-next-item(unsafe-typecast)
+        tick = int24(bound(tick, TickMath.MIN_TICK, TickMath.MAX_TICK - 1));
+        deployAndAddGauge(tick);
+        position = givenValidPosition(position, 1);
+        uint256 assetId = _stakePosition(position);
+
+        // And: The chain is paused or suspended.
+        setChainStatus(paused ? ILeafVoter.ChainStatus.Paused : ILeafVoter.ChainStatus.Suspended);
+
+        // When: The liquidity provider claims the reward.
         vm.prank(users.liquidityProvider);
         uint256 rewards = stakedMetadex03CLAM.claimReward(assetId);
 
         // Then: No reward is returned.
         assertEq(rewards, 0);
+        assertEq(ERC20(receiptToken).balanceOf(users.liquidityProvider), 0);
     }
 
     function testFuzz_Success_claimReward_Root_BelowMinRedeemAmount(
@@ -322,7 +426,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         // And: Emissions accrue after the stake.
         emissions = bound(emissions, 0, MAX_BASE_RATE);
         addEmissionsToGauge(address(gauge), emissions);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         // And: The valuation is the gross reward, haircut by the penalty.
         uint256 liquidity = getActualLiquidity(position);
@@ -363,7 +467,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         // And: Emissions accrue after the stake, enough for the haircut reward to clear the redeem floor.
         emissions = bound(emissions, MIN_REDEEM_AMOUNT * MAX_PIPS / (MAX_PIPS - penaltyRate) + 2, MAX_BASE_RATE);
         addEmissionsToGauge(address(gauge), emissions);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         // And: The valuation is the gross reward, haircut by the penalty.
         uint256 liquidity = getActualLiquidity(position);
@@ -405,7 +509,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         // And: Emissions accrue after the stake.
         emissions = bound(emissions, 0, MAX_BASE_RATE);
         addEmissionsToGauge(address(gauge), emissions);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         // And: The valuation is the gross reward, without a haircut.
         uint256 liquidity = getActualLiquidity(position);
@@ -446,7 +550,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         // And: Emissions accrue after the stake, enough to clear the redeem floor.
         emissions = bound(emissions, MIN_REDEEM_AMOUNT + 1, MAX_BASE_RATE);
         addEmissionsToGauge(address(gauge), emissions);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         // And: The valuation is the gross reward, without a haircut.
         uint256 liquidity = getActualLiquidity(position);
@@ -574,7 +678,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         uint256 assetId = _stakePosition(position);
         emissionsStaked = bound(emissionsStaked, 2, MAX_BASE_RATE);
         addEmissionsToGauge(address(gauge), emissionsStaked);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 rewardsExpected = stakedMetadex03CLAM.rewardOf(assetId);
         assertGt(rewardsExpected, 0);
 
@@ -616,7 +720,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         uint256 assetId = _stakePosition(position);
         emissionsStaked = bound(emissionsStaked, MIN_REDEEM_AMOUNT + 1, MAX_BASE_RATE);
         addEmissionsToGauge(address(gauge), emissionsStaked);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 rewardsExpected = stakedMetadex03CLAM.rewardOf(assetId);
         assertGe(rewardsExpected, MIN_REDEEM_AMOUNT);
 
@@ -658,7 +762,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         uint256 assetId = _stakePosition(position);
         emissionsStaked = bound(emissionsStaked, 2, MIN_REDEEM_AMOUNT - 1);
         addEmissionsToGauge(address(gauge), emissionsStaked);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 ownReward = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId))
             - gauge.deferredEmissions(address(stakedMetadex03CLAM));
         assertGt(ownReward, 0);
@@ -776,7 +880,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         // And: Fresh emissions bring the reward of that position over the redeem floor.
         emissionsSecond = bound(emissionsSecond, MIN_REDEEM_AMOUNT, MAX_BASE_RATE - MIN_REDEEM_AMOUNT);
         addEmissionsToGauge(address(gauge), emissionsSecond);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 ownReward = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId))
             - gauge.deferredEmissions(address(stakedMetadex03CLAM));
         vm.assume(ownReward >= MIN_REDEEM_AMOUNT);
@@ -861,7 +965,7 @@ contract ClaimReward_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         // And: Fresh emissions keep the reward of that position below the redeem floor.
         emissionsSecond = bound(emissionsSecond, 2, MIN_REDEEM_AMOUNT - 1);
         addEmissionsToGauge(address(gauge), emissionsSecond);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256[] memory assetIds = new uint256[](1);
         assetIds[0] = assetId;
         uint256 live = gauge.earned(address(stakedMetadex03CLAM), assetIds);

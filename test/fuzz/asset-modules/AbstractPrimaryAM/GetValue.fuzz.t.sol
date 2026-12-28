@@ -23,6 +23,17 @@ contract GetValue_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM_Fuzz_Test {
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+    function testFuzz_Revert_getValue_UnknownAsset(address creditor, address asset, uint256 assetId, uint256 amount)
+        public
+    {
+        // Given: An asset that is not added to the Asset Module.
+
+        // When: Calling getValue(creditor, asset, assetId, amount).
+        // Then: It reverts on the division by the asset unit.
+        vm.expectRevert(bytes(""));
+        assetModule.getValue(creditor, asset, assetId, amount);
+    }
+
     function testFuzz_Revert_getValue_Overflow(
         address creditor,
         address asset,

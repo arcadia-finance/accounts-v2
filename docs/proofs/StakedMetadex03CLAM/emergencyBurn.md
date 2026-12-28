@@ -1,0 +1,9 @@
+# StakedMetadex03CLAM.emergencyBurn
+
+Code: `src/asset-modules/Metadex03/StakedMetadex03CLAM.sol` `emergencyBurn` (:180-189), `lib/solmate/src/tokens/ERC721.sol` `_burn` (:172-187). Any position, owner, caller and stored words, on a root or a leaf chain. The caller is any address without code: these functions do not call the caller. The gauge, the pool, the position manager, the emissions handler and the tokens are mocks at fixed addresses: every call returns any word or reverts with any word, and the order of the calls is checked.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| it reverts at its first failing check: `REENTRANCY`, `NotOwner` unless the owner of the position calls, the revert of `emergencyWithdraw`, `NOT_MINTED` for the zero address on an id without an owner, the revert of `safeTransferFrom` | proven | test/symbolic/asset-modules/StakedMetadex03CLAM/StakedMetadex03CLAM_Positions.symbolic.t.sol:357 `prove_emergencyBurn_RevertsAtItsFirstFailingCheckAndPaysOnlyTheLiquidityPosition`, test/symbolic/asset-modules/StakedMetadex03CLAM/StakedMetadex03CLAM_Positions.symbolic.t.sol:433 `prove_mint_burn_claimReward_emergencyBurn_claimDeferredRewards_claimSurplus_RevertWhileLocked` |
+| it calls only `emergencyWithdraw` of the gauge and `safeTransferFrom` of the position manager: no call to the leaf voter, the emissions handler or the reward token | proven | test/symbolic/asset-modules/StakedMetadex03CLAM/StakedMetadex03CLAM_Positions.symbolic.t.sol:357 `prove_emergencyBurn_RevertsAtItsFirstFailingCheckAndPaysOnlyTheLiquidityPosition` |
+| the ticks, the liquidity and the gauge of the position are zero, its NFT is burned, the balance of the owner falls by one, only `Transfer` is emitted and nothing else is written but the lock | proven | test/symbolic/asset-modules/StakedMetadex03CLAM/StakedMetadex03CLAM_Positions.symbolic.t.sol:357 `prove_emergencyBurn_RevertsAtItsFirstFailingCheckAndPaysOnlyTheLiquidityPosition` |

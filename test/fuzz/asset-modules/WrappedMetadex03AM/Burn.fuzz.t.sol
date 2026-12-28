@@ -78,6 +78,7 @@ contract Burn_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fuzz_Test {
         metadex03Pool = createPoolMetadex03(address(asset0), address(asset1), stable);
         vm.assume(owner != address(metadex03Pool));
         vm.assume(owner != metadex03Pool.poolFees());
+        vm.assume(owner.code.length == 0);
         (poolState, positionState, fee0, fee1) = givenValidAMState(poolState, positionState, fee0, fee1);
 
         // And: That state is persisted and the pool holds claimable fees.

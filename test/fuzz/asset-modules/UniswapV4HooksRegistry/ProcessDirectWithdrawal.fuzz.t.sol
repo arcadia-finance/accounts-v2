@@ -6,6 +6,7 @@ pragma solidity ^0.8.0;
 
 import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
+import { IAssetModule } from "../../../../src/interfaces/IAssetModule.sol";
 import { UniswapV4HooksRegistry_Fuzz_Test } from "./_UniswapV4HooksRegistry.fuzz.t.sol";
 
 /**
@@ -41,6 +42,54 @@ contract ProcessDirectWithdrawal_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4Ho
         vm.expectRevert(AssetModule.OnlyRegistry.selector);
         v4HooksRegistry.processDirectWithdrawal(creditor, asset, assetId, amount);
         vm.stopPrank();
+    }
+
+    function testFuzz_Revert_processDirectWithdrawal_NoAssetModule(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        address hooks,
+        uint8 flags,
+        address creditor,
+        uint256 amount
+    ) public {
+        // Given: A position in a pool whose hooks have a remove flag and no asset module.
+        setPositionWithoutAssetModule(tokenId, tickLower, tickUpper, liquidity, hooks, flags);
+
+        // When: The call is forwarded to the asset module of the position.
+        // Then: It reverts, there is no asset module to forward to.
+        vm.prank(address(registry));
+        vm.expectRevert(bytes(""));
+        v4HooksRegistry.processDirectWithdrawal(creditor, address(positionManagerV4), tokenId, amount);
+    }
+
+    function testFuzz_Success_processDirectWithdrawal_SpecificV4AM(
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        address hooks,
+        uint8 flags,
+        address creditor,
+        uint96 tokenId,
+        uint256 amount
+    ) public {
+        // Given: A position in a pool whose hooks have a remove flag and their own asset module.
+        hooks = setPositionWithoutAssetModule(tokenId, tickLower, tickUpper, liquidity, hooks, flags);
+        address assetModule = makeAddr("assetModule");
+        v4HooksRegistry.setHooksToAssetModule(hooks, assetModule);
+
+        // And: The asset module processes the withdrawal.
+        bytes memory data = abi.encodeCall(
+            IAssetModule.processDirectWithdrawal, (creditor, address(positionManagerV4), tokenId, amount)
+        );
+        vm.mockCall(assetModule, data, bytes(""));
+
+        // When: The position is withdrawn.
+        // Then: The call is forwarded to the asset module of the hooks.
+        vm.expectCall(assetModule, data);
+        vm.prank(address(registry));
+        v4HooksRegistry.processDirectWithdrawal(creditor, address(positionManagerV4), tokenId, amount);
     }
 
     function testFuzz_Success_processDirectWithdrawal_WithdrawAmountOne(

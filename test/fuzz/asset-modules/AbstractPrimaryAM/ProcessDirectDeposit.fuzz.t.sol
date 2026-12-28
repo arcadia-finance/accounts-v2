@@ -6,6 +6,7 @@ pragma solidity ^0.8.0;
 
 import { AbstractPrimaryAM_Fuzz_Test } from "./_AbstractPrimaryAM.fuzz.t.sol";
 import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
+import { stdError } from "../../../../lib/forge-std/src/StdError.sol";
 
 /**
  * @notice Fuzz tests for the function "processDirectDeposit" of contract "AbstractPrimaryAM".
@@ -42,6 +43,29 @@ contract ProcessDirectDeposit_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM_F
         // Then: The transaction reverts with AssetModule.OnlyRegistry.selector.
         vm.startPrank(unprivilegedAddress_);
         vm.expectRevert(AssetModule.OnlyRegistry.selector);
+        assetModule.processDirectDeposit(assetState.creditor, assetState.asset, assetState.assetId, amount);
+        vm.stopPrank();
+    }
+
+    function testFuzz_Revert_processDirectDeposit_ExposureOverflow(
+        PrimaryAMAssetState memory assetState,
+        uint256 amount
+    ) public {
+        // Given: "exposureAsset" overflows (test-case).
+        assetState.exposureAssetLast = uint112(bound(assetState.exposureAssetLast, 1, type(uint112).max));
+        amount = bound(amount, type(uint256).max - assetState.exposureAssetLast + 1, type(uint256).max);
+
+        // And: The value of the exposure does not overflow.
+        assetState.assetUnit = uint64(bound(assetState.assetUnit, 1, type(uint64).max));
+        assetState.rateInUsd = bound(assetState.rateInUsd, 0, type(uint256).max / 1e18);
+
+        // And: State is persisted.
+        setPrimaryAMAssetState(assetState);
+
+        // When: "amount" is deposited.
+        // Then: The transaction reverts with an arithmetic overflow.
+        vm.startPrank(address(registry));
+        vm.expectRevert(stdError.arithmeticError);
         assetModule.processDirectDeposit(assetState.creditor, assetState.asset, assetState.assetId, amount);
         vm.stopPrank();
     }

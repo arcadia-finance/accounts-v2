@@ -122,6 +122,7 @@ contract DecreaseLiquidity_StakedAerodromeAM_Fuzz_Test is StakedAerodromeAM_Fuzz
         aeroGauge = createGaugeAerodrome(aeroPool, AERO);
         vm.assume(account_ != address(aeroGauge));
         vm.assume(account_ != address(voter));
+        vm.assume(account_.code.length == 0);
 
         // And: Add asset and aeroGauge to the AM.
         stakedAerodromeAM.addAsset(address(aeroGauge));
@@ -214,6 +215,7 @@ contract DecreaseLiquidity_StakedAerodromeAM_Fuzz_Test is StakedAerodromeAM_Fuzz
         aeroGauge = createGaugeAerodrome(aeroPool, AERO);
         vm.assume(account_ != address(aeroGauge));
         vm.assume(account_ != address(voter));
+        vm.assume(account_.code.length == 0);
 
         // And: Add asset and aeroGauge to the AM.
         stakedAerodromeAM.addAsset(address(aeroGauge));
@@ -312,6 +314,7 @@ contract DecreaseLiquidity_StakedAerodromeAM_Fuzz_Test is StakedAerodromeAM_Fuzz
         aeroGauge = createGaugeAerodrome(aeroPool, AERO);
         vm.assume(account_ != address(aeroGauge));
         vm.assume(account_ != address(voter));
+        vm.assume(account_.code.length == 0);
 
         // And: Add asset and aeroGauge to the AM.
         stakedAerodromeAM.addAsset(address(aeroGauge));
@@ -398,6 +401,7 @@ contract DecreaseLiquidity_StakedAerodromeAM_Fuzz_Test is StakedAerodromeAM_Fuzz
         aeroGauge = createGaugeAerodrome(aeroPool, AERO);
         vm.assume(account_ != address(aeroGauge));
         vm.assume(account_ != address(voter));
+        vm.assume(account_.code.length == 0);
 
         // And: Add asset and aeroGauge to the AM.
         stakedAerodromeAM.addAsset(address(aeroGauge));
@@ -489,6 +493,7 @@ contract DecreaseLiquidity_StakedAerodromeAM_Fuzz_Test is StakedAerodromeAM_Fuzz
         aeroGauge = createGaugeAerodrome(aeroPool, AERO);
         vm.assume(account_ != address(aeroGauge));
         vm.assume(account_ != address(voter));
+        vm.assume(account_.code.length == 0);
 
         // And: Add asset and aeroGauge to the AM.
         stakedAerodromeAM.addAsset(address(aeroGauge));

@@ -70,6 +70,27 @@ contract ProcessDirectDeposit_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_processDirectDeposit_NonAllowedUnderlyingAsset(
+        bool token0Allowed,
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity
+    ) public {
+        // Given: A pool with one token that is not added to an asset module.
+        addAssetToArcadia(token0Allowed ? address(token0) : address(token1), 1e18);
+        stablePoolKey = initializePoolV4(address(token0), address(token1), 1 << 96, address(validHook), 500, 1);
+
+        // And: A position with liquidity.
+        setPositionWithHooks(address(validHook), tokenId, tickLower, tickUpper, liquidity);
+
+        // When: The position is deposited.
+        // Then: It reverts, there is no asset module for the token.
+        vm.prank(address(v4HooksRegistry));
+        vm.expectRevert(bytes(""));
+        uniswapV4AM.processDirectDeposit(address(creditorUsd), address(positionManagerV4), tokenId, 1);
+    }
+
     function testFuzz_Revert_processDirectDeposit_ExposureToken0ExceedingMax(
         uint128 liquidity,
         int24 tickLower,

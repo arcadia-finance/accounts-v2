@@ -33,6 +33,15 @@ contract GetValue_UniswapV3AM_Fuzz_Test is UniswapV3AM_Fuzz_Test {
                               TESTS
     //////////////////////////////////////////////////////////////*/
 
+    function testFuzz_Revert_getValue_UnknownId(uint96 tokenId) public {
+        // Given: No position is minted.
+
+        // When: The value of the position is queried.
+        // Then: It reverts in the position manager.
+        vm.expectRevert("Invalid token ID");
+        uniV3AM.getValue(address(creditorUsd), address(nonfungiblePositionManager), tokenId, 1);
+    }
+
     function testFuzz_Success_getValue_valueInUsd(TestVariables memory vars) public {
         // Check that ticks are within allowed ranges.
         (vars.tickLower, vars.tickUpper) = givenValidTicks(vars.tickLower, vars.tickUpper);
@@ -96,6 +105,90 @@ contract GetValue_UniswapV3AM_Fuzz_Test is UniswapV3AM_Fuzz_Test {
             uniV3AM.getValue(address(creditorUsd), address(nonfungiblePositionManager), tokenId, 1);
 
         assertEq(actualValueInUsd, valueToken0 + valueToken1);
+    }
+
+    function testFuzz_Success_getValue_ZeroLiquidity(TestVariables memory vars, int24 tickCurrent) public {
+        // Given: A position in a pool of two tokens with a trusted usd price.
+        vars.priceToken1 = uint64(bound(vars.priceToken1, 1, type(uint64).max));
+        IUniswapV3PoolExtension pool = deployPoolAtPrices(tickCurrent, vars.priceToken0, vars.priceToken1);
+        (vars.tickLower, vars.tickUpper) = givenValidTicks(vars.tickLower, vars.tickUpper);
+        uint128 liquidity = uint128(bound(vars.liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) =
+            addLiquidityUniV3(pool, liquidity, users.liquidityProvider, vars.tickLower, vars.tickUpper, false);
+
+        // And: All liquidity is removed, but the tokens are not yet collected.
+        removeLiquidity(tokenId);
+
+        // When: The value of the position is queried.
+        (uint256 valueInUsd,,) = uniV3AM.getValue(address(creditorUsd), address(nonfungiblePositionManager), tokenId, 1);
+
+        // Then: The owed tokens have no value without principal.
+        assertEq(valueInUsd, 0);
+    }
+
+    function testFuzz_Success_getValue_LiquidityIncreasedAfterDeposit(
+        TestVariables memory vars,
+        int24 tickCurrent,
+        uint128 liquidityIncrease
+    ) public {
+        // Given: A position in a pool of two tokens with a trusted usd price.
+        vars.priceToken1 = uint64(bound(vars.priceToken1, 1, type(uint64).max));
+        IUniswapV3PoolExtension pool = deployPoolAtPrices(tickCurrent, vars.priceToken0, vars.priceToken1);
+        (vars.tickLower, vars.tickUpper) = givenValidTicks(vars.tickLower, vars.tickUpper);
+
+        // And: The principal at the trusted price and its usd value stay below the maximum exposures.
+        uint128 liquidity;
+        uint256 tokenId;
+        uint256 expectedValue;
+        {
+            uint160 trustedSqrtPriceX96 =
+                uint160(calculateAndValidateRangeTickCurrent(vars.priceToken0, vars.priceToken1));
+            liquidity = givenValidLiquidity(
+                vars.liquidity,
+                pool.maxLiquidityPerTick() - 1,
+                uint256(type(uint112).max) * 1e18 / (uint256(vars.priceToken0) + vars.priceToken1 + 1e18),
+                trustedSqrtPriceX96,
+                vars.tickLower,
+                vars.tickUpper
+            );
+            (tokenId,,) =
+                addLiquidityUniV3(pool, liquidity, users.liquidityProvider, vars.tickLower, vars.tickUpper, false);
+            (,,,,,,, liquidity,,,,) = nonfungiblePositionManager.positions(tokenId);
+            (uint256 principal0, uint256 principal1) = LiquidityAmounts.getAmountsForLiquidity(
+                trustedSqrtPriceX96,
+                TickMath.getSqrtRatioAtTick(vars.tickLower),
+                TickMath.getSqrtRatioAtTick(vars.tickUpper),
+                liquidity
+            );
+            expectedValue = principal0 * vars.priceToken0 / 1e18 + principal1 * vars.priceToken1 / 1e18;
+        }
+
+        // And: The position is deposited.
+        vm.prank(users.riskManager);
+        registry.setRiskParametersOfDerivedAM(address(creditorUsd), address(uniV3AM), type(uint112).max, 100);
+        vm.prank(address(registry));
+        uniV3AM.processDirectDeposit(address(creditorUsd), address(nonfungiblePositionManager), tokenId, 1);
+
+        // And: Someone else increases the liquidity of the position.
+        {
+            liquidityIncrease = uint128(bound(liquidityIncrease, 1, pool.maxLiquidityPerTick() - liquidity));
+            (uint160 sqrtPriceX96,,,,,,) = pool.slot0();
+            (uint256 amount0, uint256 amount1) = LiquidityAmounts.getAmountsForLiquidity(
+                sqrtPriceX96,
+                TickMath.getSqrtRatioAtTick(vars.tickLower),
+                TickMath.getSqrtRatioAtTick(vars.tickUpper),
+                liquidityIncrease
+            );
+            increaseLiquidityUniV3(pool, tokenId, amount0, amount1, false);
+            (,,,,,,, uint128 liquidityAfter,,,,) = nonfungiblePositionManager.positions(tokenId);
+            assertGt(liquidityAfter, liquidity);
+        }
+
+        // When: The value of the position is queried.
+        (uint256 valueInUsd,,) = uniV3AM.getValue(address(creditorUsd), address(nonfungiblePositionManager), tokenId, 1);
+
+        // Then: The value is the usd value of the liquidity at the time of the deposit.
+        assertEq(valueInUsd, expectedValue);
     }
 
     function testFuzz_Success_getValue_RiskFactors(

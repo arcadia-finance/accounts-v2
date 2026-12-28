@@ -80,6 +80,7 @@ contract ClaimFees_WrappedAerodromeAM_Fuzz_Test is WrappedAerodromeAM_Fuzz_Test 
         aeroPool = createPoolAerodrome(address(asset0), address(asset1), stable);
         vm.assume(owner != address(aeroPool));
         vm.assume(owner != aeroPool.poolFees());
+        vm.assume(owner.code.length == 0);
 
         // And: Valid state.
         poolState.totalWrapped = uint128(bound(poolState.totalWrapped, 2, type(uint128).max));

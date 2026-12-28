@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { AccountErrors } from "../../../src/libraries/Errors.sol";
 import { Constants } from "../../utils/Constants.sol";
 import { Factory } from "../../../src/Factory.sol";
 import { Factory_Fuzz_Test } from "./_Factory.fuzz.t.sol";
@@ -37,6 +38,23 @@ contract UpgradeAccountVersion_Factory_Fuzz_Test is Factory_Fuzz_Test {
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_upgradeAccountVersion_NonAccount(
+        address sender,
+        address nonAccount,
+        uint256 version,
+        bytes32[] calldata proofs
+    ) public {
+        // Given: An address that is not an Account.
+        vm.assume(sender != address(0));
+        vm.assume(!factory.isAccount(nonAccount));
+
+        // When: sender upgrades the address.
+        // Then: It reverts.
+        vm.prank(sender);
+        vm.expectRevert(FactoryErrors.OnlyAccountOwner.selector);
+        factory.upgradeAccountVersion(nonAccount, version, proofs);
+    }
+
     function testFuzz_Revert_upgradeAccountVersion_BlockedVersion(bytes32[] calldata proofs) public {
         vm.prank(users.owner);
         factory.blockAccountVersion(2);
@@ -58,9 +76,29 @@ contract UpgradeAccountVersion_Factory_Fuzz_Test is Factory_Fuzz_Test {
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_upgradeAccountVersion_InAuction(uint256 openDebt, address liquidationInitiator) public {
+        // Given: An Account with an open position.
+        vm.prank(users.accountOwner);
+        account.openMarginAccount(address(creditorStable1));
+        openDebt = bound(openDebt, 1, type(uint256).max - account.minimumMargin());
+        creditorStable1.setOpenPosition(address(account), openDebt);
+
+        // And: The Account is in an auction.
+        vm.prank(account.liquidator());
+        account.startLiquidation(liquidationInitiator);
+
+        // When: accountOwner upgrades the Account.
+        // Then: It reverts.
+        bytes32[] memory proofs = new bytes32[](1);
+        proofs[0] = Constants.PROOF_4_TO_5;
+        vm.prank(users.accountOwner);
+        vm.expectRevert(AccountErrors.AccountInAuction.selector);
+        factory.upgradeAccountVersion(address(account), 4, proofs);
+    }
+
     function testFuzz_Success_upgradeAccountVersion() public {
         bytes32[] memory proofs = new bytes32[](1);
-        proofs[0] = Constants.PROOF_4_TO_3;
+        proofs[0] = Constants.PROOF_4_TO_5;
 
         // When: "users.accountOwner" Upgrade the account to Version 4.
         vm.startPrank(users.accountOwner);

@@ -5,6 +5,7 @@
 pragma solidity ^0.8.0;
 
 import { RegistryL2_Fuzz_Test } from "./_RegistryL2.fuzz.t.sol";
+import { stdError } from "../../../../lib/forge-std/src/StdError.sol";
 
 /**
  * @notice Fuzz tests for the function "_isSequencerDown" of contract "RegistryL2".
@@ -22,6 +23,30 @@ contract IsSequencerDown_RegistryL2_Fuzz_Test is RegistryL2_Fuzz_Test {
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+    function testFuzz_Revert_isSequencerDown_StartedInFuture(
+        int256 answer,
+        uint256 startedAt,
+        uint64 gracePeriod,
+        uint32 currentTime
+    ) public {
+        // Given: A random time.
+        vm.warp(currentTime);
+
+        // And: Sequencer is online since a time in the future.
+        vm.assume(answer != 1);
+        startedAt = bound(startedAt, uint256(currentTime) + 1, type(uint256).max);
+        sequencerUptimeOracle.setLatestRoundData(answer, startedAt);
+
+        // And: A random gracePeriod.
+        vm.prank(creditorUsd.riskManager());
+        registry.setRiskParameters(address(creditorUsd), 0, gracePeriod, type(uint64).max);
+
+        // When: "_isSequencerDown()" is called.
+        // Then: It reverts.
+        vm.expectRevert(stdError.arithmeticError);
+        registry.isSequencerDown(address(creditorUsd));
+    }
+
     function testFuzz_Success_isSequencerDown_SequencerDown(uint32 gracePeriod, uint32 startedAt, uint32 currentTime)
         public
     {

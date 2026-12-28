@@ -84,6 +84,16 @@ contract Constructor_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_T
         new StakedMetadex03CLAMExtension(owner_, registry_, address(metadex03CLGaugeFactory), rewardToken, address(0));
     }
 
+    function testFuzz_Revert_constructor_RecipientNotValid_AssetModule(address owner_, address registry_) public {
+        // Given: The recipient is the address the Asset Module will be deployed at.
+        address recipient = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+
+        // When: The Asset Module is deployed.
+        // Then: It reverts.
+        vm.expectRevert(StakedSlipstreamAM.RecipientNotValid.selector);
+        new StakedMetadex03CLAMExtension(owner_, registry_, address(metadex03CLGaugeFactory), rewardToken, recipient);
+    }
+
     function testFuzz_Success_constructor_Leaf(address owner_, address registry_, address surplusRecipient_) public {
         // Given: The recipient of the deferred emissions is not the zero address.
         vm.assume(surplusRecipient_ != address(0));

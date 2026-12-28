@@ -67,4 +67,18 @@ contract BlockAccountVersion_Factory_Fuzz_Test is Factory_Fuzz_Test {
 
         assertTrue(factory.accountVersionBlocked(accountVersion));
     }
+
+    function testFuzz_Success_blockAccountVersion_AlreadyBlocked(uint256 accountVersion) public {
+        // Given: An Account version is blocked.
+        accountVersion = bound(accountVersion, 1, factory.latestAccountVersion());
+        vm.startPrank(users.owner);
+        factory.blockAccountVersion(accountVersion);
+
+        // When: The owner blocks the version again.
+        factory.blockAccountVersion(accountVersion);
+        vm.stopPrank();
+
+        // Then: The version is still blocked.
+        assertTrue(factory.accountVersionBlocked(accountVersion));
+    }
 }

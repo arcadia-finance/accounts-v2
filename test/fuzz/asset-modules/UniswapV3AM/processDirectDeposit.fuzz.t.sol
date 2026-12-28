@@ -105,6 +105,30 @@ contract ProcessDirectDeposit_UniswapV3AM_Fuzz_Test is UniswapV3AM_Fuzz_Test {
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_processDirectDeposit_NonAllowedUnderlyingAsset(
+        bool token0Allowed,
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper
+    ) public {
+        // Given: A pool with one token that is not added to an asset module.
+        tickCurrent = int24(bound(tickCurrent, TickMath.MIN_TICK, TickMath.MAX_TICK - 1));
+        pool = createPoolUniV3(address(token0), address(token1), 100, TickMath.getSqrtRatioAtTick(tickCurrent), 300);
+        addAssetToArcadia(token0Allowed ? address(token0) : address(token1), 1e18);
+
+        // And: A position with liquidity.
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) = addLiquidityUniV3(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+
+        // When: The position is deposited.
+        // Then: It reverts, there is no asset module for the token.
+        vm.prank(address(registry));
+        vm.expectRevert(bytes(""));
+        uniV3AM.processDirectDeposit(address(creditorUsd), address(nonfungiblePositionManager), tokenId, 1);
+    }
+
     function testFuzz_Revert_processDirectDeposit_ExposureToken0ExceedingMax(
         uint128 liquidity,
         int24 tickLower,

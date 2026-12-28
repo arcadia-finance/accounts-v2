@@ -244,6 +244,104 @@ contract ProcessIndirectWithdrawal_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswa
         }
     }
 
+    function testFuzz_Success_processIndirectWithdrawal_DeltaBelowMinusOne(
+        uint128 liquidity,
+        int24 tickLower,
+        int24 tickUpper,
+        uint112 exposureUpperAssetToAsset,
+        int256 deltaExposureUpperAssetToAsset
+    ) public {
+        // Given: A deposited position in a pool of two tokens with the same usd price.
+        (uint256 tokenId,,,) = givenValidPosition(liquidity, tickLower, tickUpper, 1e18, 1e18, 0);
+        addAssetToArcadia(address(token0), 1e18);
+        addAssetToArcadia(address(token1), 1e18);
+        vm.prank(users.riskManager);
+        v4HooksRegistry.setRiskParametersOfDerivedAM(address(creditorUsd), address(uniswapV4AM), type(uint112).max, 100);
+        vm.prank(address(v4HooksRegistry));
+        uniswapV4AM.processIndirectDeposit(
+            address(creditorUsd), address(positionManagerV4), tokenId, exposureUpperAssetToAsset, 1
+        );
+
+        // And: The exposure of the upper asset decreases by more than one position.
+        deltaExposureUpperAssetToAsset = bound(deltaExposureUpperAssetToAsset, type(int256).min + 1, -2);
+
+        // When: The indirect withdrawal is processed.
+        vm.prank(address(v4HooksRegistry));
+        uniswapV4AM.processIndirectWithdrawal(
+            address(creditorUsd),
+            address(positionManagerV4),
+            tokenId,
+            exposureUpperAssetToAsset,
+            deltaExposureUpperAssetToAsset
+        );
+
+        // Then: The exposure to the position and to both tokens is zero.
+        {
+            bytes32 assetKey = bytes32(abi.encodePacked(uint96(tokenId), address(positionManagerV4)));
+            (uint256 lastExposureAsset,) = uniswapV4AM.getAssetExposureLast(address(creditorUsd), assetKey);
+            assertEq(lastExposureAsset, 0);
+            (uint128 exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), address(token0))));
+            assertEq(exposure, 0);
+            (exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), address(token1))));
+            assertEq(exposure, 0);
+        }
+    }
+
+    function testFuzz_Success_processIndirectWithdrawal_DeltaAboveZero(
+        uint128 liquidity,
+        int24 tickLower,
+        int24 tickUpper,
+        uint112 exposureUpperAssetToAsset,
+        int256 deltaExposureUpperAssetToAsset
+    ) public {
+        // Given: A deposited position in a pool of two tokens with the same usd price.
+        (uint256 tokenId, uint256 amount0, uint256 amount1,) =
+            givenValidPosition(liquidity, tickLower, tickUpper, 1e18, 1e18, 0);
+        addAssetToArcadia(address(token0), 1e18);
+        addAssetToArcadia(address(token1), 1e18);
+        vm.prank(users.riskManager);
+        v4HooksRegistry.setRiskParametersOfDerivedAM(address(creditorUsd), address(uniswapV4AM), type(uint112).max, 100);
+        vm.prank(address(v4HooksRegistry));
+        uniswapV4AM.processIndirectDeposit(
+            address(creditorUsd), address(positionManagerV4), tokenId, exposureUpperAssetToAsset, 1
+        );
+
+        // And: The exposure of the upper asset increases.
+        deltaExposureUpperAssetToAsset =
+            bound(deltaExposureUpperAssetToAsset, 1, int256(uint256(type(uint112).max)) - 1);
+
+        // When: The indirect withdrawal is processed.
+        vm.prank(address(v4HooksRegistry));
+        uint256 usdExposureUpperAssetToAsset = uniswapV4AM.processIndirectWithdrawal(
+            address(creditorUsd),
+            address(positionManagerV4),
+            tokenId,
+            exposureUpperAssetToAsset,
+            deltaExposureUpperAssetToAsset
+        );
+
+        // Then: The position exposure increases, both tokens keep the exposure of one position.
+        {
+            bytes32 assetKey = bytes32(abi.encodePacked(uint96(tokenId), address(positionManagerV4)));
+            (uint256 lastExposureAsset,) = uniswapV4AM.getAssetExposureLast(address(creditorUsd), assetKey);
+            assertEq(lastExposureAsset, uint256(deltaExposureUpperAssetToAsset) + 1);
+            (uint128 exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), address(token0))));
+            assertEq(exposure, amount0);
+            (exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), address(token1))));
+            assertEq(exposure, amount1);
+        }
+
+        // And: The usd exposure of the upper asset is its share in the usd value of the position.
+        assertEq(
+            usdExposureUpperAssetToAsset,
+            (amount0 + amount1) * exposureUpperAssetToAsset / (uint256(deltaExposureUpperAssetToAsset) + 1)
+        );
+    }
+
     function testFuzz_Success_processIndirectWithdrawal_NativeToken(
         uint128 liquidity,
         int24 tickLower,

@@ -4,7 +4,8 @@
  */
 pragma solidity ^0.8.0;
 
-import { AccountV3 } from "../../../src/accounts/AccountV3.sol";
+import { AccountErrors } from "../../../src/libraries/Errors.sol";
+import { AccountV5 } from "../../../src/accounts/AccountV5.sol";
 import { AccountVariableVersion } from "../../utils/mocks/accounts/AccountVariableVersion.sol";
 import { Constants } from "../../utils/Constants.sol";
 import { CreateProxyLib } from "../../../src/libraries/CreateProxyLib.sol";
@@ -41,7 +42,7 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
         // Then: Reverted
         vm.prank(sender);
         vm.expectRevert(GuardianErrors.FunctionIsPaused.selector);
-        factory.createAccount(salt, 3, address(0));
+        factory.createAccount(salt, 5, address(0));
     }
 
     function testFuzz_Revert_createAccount_CreateNonExistingAccountVersion(uint256 accountVersion) public {
@@ -95,6 +96,19 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
         }
     }
 
+    function testFuzz_Revert_createAccount_LatestVersionBlocked(address sender, uint32 salt, address creditor) public {
+        // Given: The latest Account version is blocked.
+        uint256 latestVersion = factory.latestAccountVersion();
+        vm.prank(users.owner);
+        factory.blockAccountVersion(latestVersion);
+
+        // When: sender creates an Account with the latest version.
+        // Then: It reverts.
+        vm.prank(sender);
+        vm.expectRevert(FactoryErrors.AccountVersionBlocked.selector);
+        factory.createAccount(salt, 0, creditor);
+    }
+
     function testFuzz_Revert_createAccount_RevertingProxy(address sender, uint32 salt) public {
         // We assume that salt > 0 as we already deployed an Account with all inputs to 0
         salt = uint32(bound(salt, 1, type(uint32).max));
@@ -117,7 +131,7 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
 
         vm.broadcast(sender);
         vm.expectRevert(CreateProxyLib.ProxyCreationFailed.selector);
-        factory.createAccount(salt, 3, address(0));
+        factory.createAccount(salt, 5, address(0));
     }
 
     function testFuzz_Revert_createAccount_ContractCollision(address sender, uint32 salt) public {
@@ -126,11 +140,26 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
         vm.assume(sender != address(0));
 
         vm.broadcast(sender);
-        factory.createAccount(salt, 3, address(0));
+        factory.createAccount(salt, 5, address(0));
 
         vm.broadcast(sender);
         vm.expectRevert(CreateProxyLib.ProxyCreationFailed.selector);
-        factory.createAccount(salt, 3, address(0));
+        factory.createAccount(salt, 5, address(0));
+    }
+
+    function testFuzz_Revert_createAccount_InitializeReverts(address sender, uint32 salt) public {
+        // Given: The Creditor does not allow the Account version.
+        creditorStable1.setCallResult(false);
+
+        // And: No Account is deployed with the same salt.
+        salt = uint32(bound(salt, 1, type(uint32).max));
+        vm.assume(sender != address(0));
+
+        // When: sender creates an Account with the Creditor.
+        // Then: It reverts.
+        vm.broadcast(sender);
+        vm.expectRevert(AccountErrors.InvalidAccountVersion.selector);
+        factory.createAccount(salt, 5, address(creditorStable1));
     }
 
     function testFuzz_Success_ExactDeploymentBase() public {
@@ -161,16 +190,16 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
         vm.assume(sender != address(0));
 
         uint256 amountBefore = factory.allAccountsLength();
-        address proxy_ = factory.getAccountAddress(sender, salt, 3);
+        address proxy_ = factory.getAccountAddress(sender, salt, 5);
 
         vm.expectEmit(address(factory));
         emit ERC721.Transfer(address(0), sender, amountBefore + 1);
         vm.expectEmit(address(factory));
-        emit Factory.AccountUpgraded(proxy_, 3);
+        emit Factory.AccountUpgraded(proxy_, 5);
 
         // Here we create an Account with no specific creditor
         vm.broadcast(sender);
-        address actualDeployed = factory.createAccount(salt, 3, address(0));
+        address actualDeployed = factory.createAccount(salt, 5, address(0));
 
         // And: Proxy address matches the calculated contract address.
         assertEq(actualDeployed, proxy_);
@@ -178,8 +207,8 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
         assertEq(amountBefore + 1, factory.allAccountsLength());
         assertEq(actualDeployed, factory.allAccounts(factory.allAccountsLength() - 1));
         assertEq(factory.accountIndex(actualDeployed), (factory.allAccountsLength()));
-        assertEq(AccountV3(actualDeployed).creditor(), address(0));
-        assertEq(AccountV3(actualDeployed).owner(), sender);
+        assertEq(AccountV5(actualDeployed).creditor(), address(0));
+        assertEq(AccountV5(actualDeployed).owner(), sender);
     }
 
     function testFuzz_Success_createAccount_DeployAccountWithCreditor(address sender, uint32 salt) public {
@@ -188,18 +217,18 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
         vm.assume(sender != address(0));
 
         uint256 amountBefore = factory.allAccountsLength();
-        address proxy_ = factory.getAccountAddress(sender, salt, 3);
+        address proxy_ = factory.getAccountAddress(sender, salt, 5);
 
         vm.expectEmit(address(factory));
         emit ERC721.Transfer(address(0), sender, amountBefore + 1);
         vm.expectEmit(proxy_);
-        emit AccountV3.MarginAccountChanged(address(creditorStable1), Constants.LIQUIDATOR);
+        emit AccountV5.MarginAccountChanged(address(creditorStable1), Constants.LIQUIDATOR);
         vm.expectEmit(address(factory));
-        emit Factory.AccountUpgraded(proxy_, 3);
+        emit Factory.AccountUpgraded(proxy_, 5);
 
         // Here we create an Account by specifying the creditor address
         vm.broadcast(sender);
-        address actualDeployed = factory.createAccount(salt, 3, address(creditorStable1));
+        address actualDeployed = factory.createAccount(salt, 5, address(creditorStable1));
 
         // And: Proxy address matches the calculated contract address.
         assertEq(actualDeployed, proxy_);
@@ -207,7 +236,7 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
         assertEq(amountBefore + 1, factory.allAccountsLength());
         assertEq(actualDeployed, factory.allAccounts(factory.allAccountsLength() - 1));
         assertEq(factory.accountIndex(actualDeployed), (factory.allAccountsLength()));
-        assertEq(AccountV3(actualDeployed).creditor(), address(creditorStable1));
+        assertEq(AccountV5(actualDeployed).creditor(), address(creditorStable1));
     }
 
     function testFuzz_Success_createAccount_DeployNewProxyWithLogicOwner(uint32 salt, address sender) public {
@@ -218,13 +247,13 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
         uint256 amountBefore = factory.allAccountsLength();
 
         vm.broadcast(sender);
-        address actualDeployed = factory.createAccount(salt, 3, address(0));
+        address actualDeployed = factory.createAccount(salt, 5, address(0));
 
         // And: Proxy address matches the calculated contract address.
-        assertEq(actualDeployed, factory.getAccountAddress(sender, salt, 3));
+        assertEq(actualDeployed, factory.getAccountAddress(sender, salt, 5));
 
         assertEq(amountBefore + 1, factory.allAccountsLength());
-        assertEq(AccountV3(actualDeployed).owner(), sender);
+        assertEq(AccountV5(actualDeployed).owner(), sender);
     }
 
     function testFuzz_Success_createAccount_CreationCannotBeFrontRanWithIdenticalSalt(
@@ -241,10 +270,10 @@ contract CreateAccount_Factory_Fuzz_Test is Factory_Fuzz_Test {
 
         //Broadcast changes the tx.origin, prank only changes the msg.sender, not tx.origin
         vm.broadcast(sender0);
-        address proxy0 = factory.createAccount(salt, 3, address(0));
+        address proxy0 = factory.createAccount(salt, 5, address(0));
 
         vm.broadcast(sender1);
-        address proxy1 = factory.createAccount(salt, 3, address(0));
+        address proxy1 = factory.createAccount(salt, 5, address(0));
 
         assertTrue(proxy0 != proxy1);
     }

@@ -1,0 +1,10 @@
+# Factory.upgradeAccountVersion
+
+Code: `src/Factory.sol` `upgradeAccountVersion` (:149-170), `lib/solmate/src/utils/MerkleProofLib.sol` `verify`. The account is a mock with any version whose calls revert with any word or succeed. Any caller, owner, id, new version, blocked flag, version root and version information with 32 bytes of data.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| reverts at its first failing check: `OnlyAccountOwner`, `AccountVersionBlocked`, the revert of `ACCOUNT_VERSION`, `InvalidUpgrade`, the revert of `upgradeAccount`; else calls `upgradeAccount` once with the stored implementation, registry and data of the version, writes nothing and emits `AccountUpgraded` | proven | test/symbolic/Factory.symbolic.t.sol:785 `prove_upgradeAccountVersion_RevertsAtItsFirstFailingCheckAndForwardsTheVersion`, empty Merkle proof: the leaf is the root |
+| a Merkle proof of one node is accepted for exactly one version root, the hash of the sorted pair of the node and the leaf `keccak256(currentVersion, version)` | proven | test/symbolic/Factory.symbolic.t.sol:855 `prove_upgradeAccountVersion_AcceptsTheRootOfAPathOfOneNode`, test/symbolic/Factory.symbolic.t.sol:889 `prove_upgradeAccountVersion_AcceptsOneVersionRootForAPathOfOneNode` |
+| a Merkle proof of two nodes is accepted for at most one version root, which for a first node of `2**256 - 1` is the hash of the sorted pairs from the leaf up | proven | test/symbolic/Factory.symbolic.t.sol:910 `prove_upgradeAccountVersion_AcceptsOneVersionRootForAPathOfTwoNodes`, test/symbolic/Factory.symbolic.t.sol:871 `prove_upgradeAccountVersion_AcceptsTheRootOfAPathOfTwoNodes` |
+| a Merkle proof of any length is accepted for exactly one version root, the hash of the sorted pairs from the leaf up | proven | test/symbolic/lean/Proofs/Factory.lean:87 `Factory.root_IsTheHashOfEveryNodeInOrder`, for any hash of a pair, on the loop of `verify` as read into `Factory.root`, which the forge proofs of the two rows above run for up to two nodes |

@@ -38,6 +38,13 @@ interface INonfungiblePositionManagerExtension is INonfungiblePositionManager {
         uint256 deadline;
     }
 
+    struct CollectParams {
+        uint256 tokenId;
+        address recipient;
+        uint128 amount0Max;
+        uint128 amount1Max;
+    }
+
     function mint(MintParams calldata params)
         external
         returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1);
@@ -49,6 +56,10 @@ interface INonfungiblePositionManagerExtension is INonfungiblePositionManager {
     function decreaseLiquidity(DecreaseLiquidityParams calldata params)
         external
         returns (uint256 amount0, uint256 amount1);
+
+    function collect(CollectParams calldata params) external returns (uint256 amount0, uint256 amount1);
+
+    function burn(uint256 tokenId) external;
 
     function ownerOf(uint256 tokenId) external view returns (address owner);
 }

@@ -1,0 +1,8 @@
+# WrappedMetadex03AM.skim
+
+Code: `src/asset-modules/Aerodrome-Finance/WrappedAerodromeAM.sol` `skim` (:500-520), `src/asset-modules/Metadex03/WrappedMetadex03AM.sol` `_claimFees` (:47-49). The pool, its tokens and a caller with code are mocks at fixed addresses. The pool pays any two words as fees or reverts with any word, a transfer returns any word or reverts. Any caller, with or without code, any owner and any stored words of the pool. The fees added to the pool and the position are the output of `_getFeeBalances` for what the pool pays, or its revert: [_getFeeBalances.md](_getFeeBalances.md) has the formula. `balanceOf` of the pool returns any word or reverts.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| it reverts at its first failing check: `UNAUTHORIZED` unless the owner calls, `REENTRANCY`, `PoolNotAllowed` for a pool that is not added, the revert of the pool, no data for fees that do not fit, the revert of `balanceOf` of the pool, `Panic(0x11)` for a balance below `totalWrapped`, `TRANSFER_FAILED` | proven | test/symbolic/asset-modules/WrappedMetadex03AM/WrappedMetadex03AM.symbolic.t.sol:886 `prove_skim_RevertsAtItsFirstFailingCheckAndPaysTheLiquidityThatIsNotWrapped`, test/symbolic/asset-modules/WrappedMetadex03AM/WrappedMetadex03AM.symbolic.t.sol:945 `prove_mint_increaseLiquidity_decreaseLiquidity_burn_claimFees_skim_RevertWhileLocked` for the owner |
+| else it claims the fees of the pool, adds them to the fees per liquidity of the pool, and pays the owner the balance above `totalWrapped`; no position changes | proven | test/symbolic/asset-modules/WrappedMetadex03AM/WrappedMetadex03AM.symbolic.t.sol:886 `prove_skim_RevertsAtItsFirstFailingCheckAndPaysTheLiquidityThatIsNotWrapped` |

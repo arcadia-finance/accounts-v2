@@ -96,10 +96,15 @@ contract SetRiskParameters_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM_Fuzz
         address creditor,
         address asset,
         uint96 assetId,
+        uint112 lastExposureAsset,
+        uint112 maxExposureLast,
         uint112 maxExposure,
         uint16 collateralFactor,
         uint16 liquidationFactor
     ) public {
+        // Given: A Creditor with an exposure to the asset.
+        assetModule.setExposure(creditor, asset, assetId, lastExposureAsset, maxExposureLast);
+
         collateralFactor = uint16(bound(collateralFactor, 0, AssetValuationLib.ONE_4));
         liquidationFactor = uint16(bound(liquidationFactor, collateralFactor, AssetValuationLib.ONE_4));
 
@@ -107,8 +112,13 @@ contract SetRiskParameters_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM_Fuzz
         assetModule.setRiskParameters(creditor, asset, assetId, maxExposure, collateralFactor, liquidationFactor);
 
         bytes32 assetKey = bytes32(abi.encodePacked(assetId, asset));
-        (, uint112 actualMaxExposure, uint16 actualCollateralFactor, uint16 actualLiquidationFactor) =
-            assetModule.riskParams(creditor, assetKey);
+        (
+            uint112 actualLastExposureAsset,
+            uint112 actualMaxExposure,
+            uint16 actualCollateralFactor,
+            uint16 actualLiquidationFactor
+        ) = assetModule.riskParams(creditor, assetKey);
+        assertEq(actualLastExposureAsset, lastExposureAsset);
         assertEq(actualMaxExposure, maxExposure);
         assertEq(actualCollateralFactor, collateralFactor);
         assertEq(actualLiquidationFactor, liquidationFactor);

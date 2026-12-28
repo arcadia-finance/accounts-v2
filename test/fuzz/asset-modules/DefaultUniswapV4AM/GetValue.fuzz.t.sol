@@ -22,11 +22,24 @@ contract GetValue_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_Test {
 
     function setUp() public override {
         DefaultUniswapV4AM_Fuzz_Test.setUp();
+
+        token0 = new ERC20Mock("Token 0", "TOK0", 18);
+        token1 = new ERC20Mock("Token 1", "TOK1", 18);
+        (token0, token1) = address(token0) < address(token1) ? (token0, token1) : (token1, token0);
     }
 
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+
+    function testFuzz_Revert_getValue_UnknownId(uint96 tokenId, uint256 amount) public {
+        // Given: No position is minted.
+
+        // When: The value of the position is queried.
+        // Then: It reverts, there is no asset module for the zero address.
+        vm.expectRevert(bytes(""));
+        uniswapV4AM.getValue(address(creditorUsd), address(positionManagerV4), tokenId, amount);
+    }
 
     function testFuzz_Success_getValue(TestVariables memory vars) public {
         // Given : Valid ticks
@@ -61,9 +74,12 @@ contract GetValue_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_Test {
         randomPoolKey =
             initializePoolV4(address(token0_), address(token1_), sqrtPriceX96, address(validHook), 500, tickSpacing);
 
-        // And : Liquidity is within allowed ranges.
-        vars.liquidity =
-            uint80(bound(vars.liquidity, 1e18 + 1, poolManager.getTickSpacingToMaxLiquidityPerTick(tickSpacing)) / 10);
+        // And : Liquidity is within allowed ranges, its amounts do not overflow the Uniswap libraries.
+        vars.liquidity = uint80(
+            givenValidLiquidity(
+                vars.liquidity, type(uint80).max, type(uint104).max, sqrtPriceX96, vars.tickLower, vars.tickUpper
+            )
+        );
 
         // And : Liquidity position is minted.
         uint256 tokenId = mintPositionV4(
@@ -90,10 +106,6 @@ contract GetValue_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_Test {
             liquidity
         );
 
-        // And : Overflows Uniswap libraries, not realistic.
-        vm.assume(amount0 < type(uint104).max);
-        vm.assume(amount1 < type(uint104).max);
-
         // And : Add underlying tokens and its oracles to Arcadia.
         addAssetToArcadia(address(token0_), int256(uint256(vars.priceToken0)));
         addAssetToArcadia(address(token1_), int256(uint256(vars.priceToken1)));
@@ -108,6 +120,72 @@ contract GetValue_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_Test {
 
         // Then : It should return the correct value
         assertEq(actualValueInUsd, valueToken0 + valueToken1);
+    }
+
+    function testFuzz_Success_getValue_Deposited(
+        uint256 liquidity,
+        int24 tickLower,
+        int24 tickUpper,
+        uint256 priceToken0,
+        uint256 priceToken1
+    ) public {
+        // Given: Two tokens with a trusted usd price.
+        priceToken0 = bound(priceToken0, 1, type(uint64).max);
+        priceToken1 = bound(priceToken1, 1, type(uint64).max);
+        addAssetToArcadia(address(token0), int256(priceToken0));
+        addAssetToArcadia(address(token1), int256(priceToken1));
+
+        // And: A position in a pool of both tokens, its amounts and their usd value stay below the maximum exposures.
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = givenValidLiquidity(
+            liquidity,
+            type(uint128).max,
+            uint256(type(uint112).max) * 1e18 / (priceToken0 + priceToken1 + 1e18),
+            uint160(calculateAndValidateRangeTickCurrent(priceToken0, priceToken1)),
+            tickLower,
+            tickUpper
+        );
+        (uint256 tokenId, uint256 amount0, uint256 amount1,) =
+            givenValidPosition(liquidity, tickLower, tickUpper, priceToken0, priceToken1, 0);
+        uint256 expectedValue = amount0 * priceToken0 / 1e18 + amount1 * priceToken1 / 1e18;
+
+        // And: The position is deposited.
+        vm.prank(users.riskManager);
+        v4HooksRegistry.setRiskParametersOfDerivedAM(address(creditorUsd), address(uniswapV4AM), type(uint112).max, 100);
+        vm.prank(address(v4HooksRegistry));
+        uniswapV4AM.processDirectDeposit(address(creditorUsd), address(positionManagerV4), tokenId, 1);
+
+        // When: The value of the position is queried.
+        (uint256 valueInUsd,,) = uniswapV4AM.getValue(address(creditorUsd), address(positionManagerV4), tokenId, 1);
+
+        // Then: The value is the usd value of both amounts.
+        assertEq(valueInUsd, expectedValue);
+    }
+
+    function testFuzz_Success_getValue_ZeroLiquidity(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint256 priceToken0,
+        uint256 priceToken1
+    ) public {
+        // Given: Two tokens with a trusted usd price.
+        (priceToken0, priceToken1) = givenValidPrices(priceToken0, priceToken1);
+        addAssetToArcadia(address(token0), int256(priceToken0));
+        addAssetToArcadia(address(token1), int256(priceToken1));
+
+        // And: A position without liquidity in a pool of both tokens.
+        randomPoolKey = initializePoolV4(
+            address(token0), address(token1), TickMath.getSqrtPriceAtTick(0), address(validHook), 500, 1
+        );
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        positionManagerV4.setPosition(users.owner, randomPoolKey, tickLower, tickUpper, tokenId);
+
+        // When: The value of the position is queried.
+        (uint256 valueInUsd,,) = uniswapV4AM.getValue(address(creditorUsd), address(positionManagerV4), tokenId, 1);
+
+        // Then: The value is zero.
+        assertEq(valueInUsd, 0);
     }
 
     function testFuzz_Success_getValue_NativeToken(TestVariables memory vars) public {
@@ -136,9 +214,12 @@ contract GetValue_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_Test {
         randomPoolKey =
             initializePoolV4(address(0), address(token1_), sqrtPriceX96, address(validHook), 500, tickSpacing);
 
-        // And : Liquidity is within allowed ranges.
-        vars.liquidity =
-            uint80(bound(vars.liquidity, 1e18 + 1, poolManager.getTickSpacingToMaxLiquidityPerTick(tickSpacing)));
+        // And : Liquidity is within allowed ranges, its amounts do not overflow the Uniswap libraries.
+        vars.liquidity = uint80(
+            givenValidLiquidity(
+                vars.liquidity, type(uint80).max, type(uint104).max, sqrtPriceX96, vars.tickLower, vars.tickUpper
+            )
+        );
 
         // And : Liquidity position is minted.
         uint256 tokenId = mintPositionV4(
@@ -164,10 +245,6 @@ contract GetValue_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_Test {
             TickMath.getSqrtPriceAtTick(vars.tickUpper),
             liquidity
         );
-
-        // And : Overflows Uniswap libraries, not realistic.
-        vm.assume(amount0 < type(uint104).max);
-        vm.assume(amount1 < type(uint104).max);
 
         // And : Add underlying tokens and its oracles to Arcadia.
         addNativeTokenToArcadia(address(0), int256(uint256(vars.priceToken0)));

@@ -124,9 +124,9 @@ contract GetFeeAmounts_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_T
         feeData.upperFeeGrowthOutside1X128 = feeData.lowerFeeGrowthOutside1X128 + feeGrowthDiff1X128;
 
         {
-            // And : Current tick should be > upper tick
+            // And : Current tick should be >= upper tick
             (, int24 currentTick,,) = stateView.getSlot0(stablePoolKey.toId());
-            tickUpper = int24(bound(tickUpper, TickMath.MIN_TICK + 2, currentTick - 1));
+            tickUpper = int24(bound(tickUpper, TickMath.MIN_TICK + 2, currentTick));
             tickLower = int24(bound(tickLower, TickMath.MIN_TICK, tickUpper - 1));
 
             // And : Position is set
@@ -188,7 +188,7 @@ contract GetFeeAmounts_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_T
         {
             // And : Position should be in range
             (, int24 currentTick,,) = stateView.getSlot0(stablePoolKey.toId());
-            tickLower = int24(bound(tickLower, TickMath.MIN_TICK, currentTick - 1));
+            tickLower = int24(bound(tickLower, TickMath.MIN_TICK, currentTick));
             tickUpper = int24(bound(tickUpper, currentTick + 1, TickMath.MAX_TICK));
 
             // And : Position is set
@@ -263,7 +263,7 @@ contract GetFeeAmounts_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_T
         {
             // And : Position should be in range
             (, int24 currentTick,,) = stateView.getSlot0(stablePoolKey.toId());
-            tickLower = int24(bound(tickLower, TickMath.MIN_TICK, currentTick - 1));
+            tickLower = int24(bound(tickLower, TickMath.MIN_TICK, currentTick));
             tickUpper = int24(bound(tickUpper, currentTick + 1, TickMath.MAX_TICK));
 
             // And : Position is set
@@ -299,5 +299,68 @@ contract GetFeeAmounts_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_T
         // And : Fees returned should always be lower or equal to expected fee (avoid reverting transactions)
         assertLe(fee0, feeData.desiredFee0);
         assertLe(fee1, feeData.desiredFee1);
+    }
+
+    function testFuzz_Success_getFeeAmounts_FeeGrowthWrapped(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint256 feeGrowthInside0X128,
+        uint256 feeGrowthInside1X128,
+        uint256 feeGrowthInside0LastX128,
+        uint256 feeGrowthInside1LastX128,
+        uint128 liquidity,
+        FeeGrowth memory feeData
+    ) public {
+        // Given: A position in the range of the current tick of the pool.
+        {
+            (, int24 tickCurrent,,) = stateView.getSlot0(stablePoolKey.toId());
+            tickLower = int24(bound(tickLower, TickMath.MIN_TICK, tickCurrent));
+            tickUpper = int24(bound(tickUpper, tickCurrent + 1, TickMath.MAX_TICK));
+        }
+        positionManagerV4.setPosition(users.owner, stablePoolKey, tickLower, tickUpper, tokenId);
+
+        // And: The growth in the range wrapped in both tokens since the last position update.
+        feeGrowthInside0LastX128 = bound(feeGrowthInside0LastX128, 1, type(uint256).max);
+        feeGrowthInside1LastX128 = bound(feeGrowthInside1LastX128, 1, type(uint256).max);
+        feeGrowthInside0X128 = bound(feeGrowthInside0X128, 0, feeGrowthInside0LastX128 - 1);
+        feeGrowthInside1X128 = bound(feeGrowthInside1X128, 0, feeGrowthInside1LastX128 - 1);
+        {
+            bytes32 positionKey = keccak256(
+                abi.encodePacked(address(positionManagerV4), tickLower, tickUpper, bytes32(uint256(tokenId)))
+            );
+            poolManager.setPositionLiquidity(stablePoolKey.toId(), positionKey, liquidity);
+            poolManager.setFeeGrowthInsideLast(
+                stablePoolKey.toId(), positionKey, feeGrowthInside0LastX128, feeGrowthInside1LastX128
+            );
+        }
+
+        // And: The global growth is the growth in the range plus that outside both ticks.
+        unchecked {
+            feeData.feeGrowthGlobal0X128 =
+                feeGrowthInside0X128 + feeData.lowerFeeGrowthOutside0X128 + feeData.upperFeeGrowthOutside0X128;
+            feeData.feeGrowthGlobal1X128 =
+                feeGrowthInside1X128 + feeData.lowerFeeGrowthOutside1X128 + feeData.upperFeeGrowthOutside1X128;
+        }
+        poolManager.setFeeGrowthGlobal(stablePoolKey.toId(), feeData.feeGrowthGlobal0X128, feeData.feeGrowthGlobal1X128);
+        poolManager.setFeeGrowthOutside(
+            stablePoolKey.toId(),
+            tickLower,
+            tickUpper,
+            feeData.lowerFeeGrowthOutside0X128,
+            feeData.upperFeeGrowthOutside0X128,
+            feeData.lowerFeeGrowthOutside1X128,
+            feeData.upperFeeGrowthOutside1X128
+        );
+
+        // When: The fees of the position are calculated.
+        PositionInfo info = PositionInfoLibrary.initialize(stablePoolKey, tickLower, tickUpper);
+        (uint256 fee0, uint256 fee1) = uniswapV4AM.getFeeAmounts(tokenId, stablePoolKey.toId(), info, liquidity);
+
+        // Then: The fees are the wrapped growth on the liquidity.
+        uint256 growth0X128 = type(uint256).max - feeGrowthInside0LastX128 + feeGrowthInside0X128 + 1;
+        uint256 growth1X128 = type(uint256).max - feeGrowthInside1LastX128 + feeGrowthInside1X128 + 1;
+        assertEq(fee0, FullMath.mulDiv(growth0X128, liquidity, FixedPoint128.Q128));
+        assertEq(fee1, FullMath.mulDiv(growth1X128, liquidity, FixedPoint128.Q128));
     }
 }

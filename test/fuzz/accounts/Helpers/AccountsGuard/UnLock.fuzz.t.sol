@@ -42,6 +42,14 @@ contract UnLock_AccountsGuard_Fuzz_Test is AccountsGuard_Fuzz_Test {
         accountMock.unlockWitInitialState(account_);
     }
 
+    function testFuzz_Revert_unLock_NotLocked() public {
+        // Given: Guard is not locked.
+        // When: unLock is called by an Account.
+        // Then: It should revert.
+        vm.expectRevert(AccountsGuard.OnlyAccount.selector);
+        accountMock.unlockWitInitialState(address(0));
+    }
+
     function testFuzz_Success_unLock() public {
         // Given: account is set.
         // When: unLock is called by the account.

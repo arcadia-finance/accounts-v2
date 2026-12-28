@@ -78,6 +78,23 @@ contract RemoveMerklOperator_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, MerklFi
         account_.removeMerklOperator(operator_);
     }
 
+    function testFuzz_Success_removeMerklOperator_Paused(address operator_) public {
+        // Given: Operator is set to status "on".
+        vm.prank(users.owner);
+        distributor.toggleOperator(address(account_), operator_);
+
+        // And: The Accounts Guard is paused.
+        vm.prank(users.owner);
+        accountsGuard.setPauseFlag(true);
+
+        // When: accountOwner calls "removeMerklOperator" on the Account.
+        vm.prank(users.accountOwner);
+        account_.removeMerklOperator(operator_);
+
+        // Then: Operator is set to status "off".
+        assertEq(distributor.operators(address(account_), operator_), 0);
+    }
+
     function testFuzz_Success_removeMerklOperator_StatusOffToOff() public {
         // Given : Operator is set to status "off".
 

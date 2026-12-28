@@ -4,6 +4,9 @@
  */
 pragma solidity ^0.8.0;
 
+import { Hooks } from "../../../../lib/v4-periphery/lib/v4-core/src/libraries/Hooks.sol";
+import { IHooks } from "../../../../lib/v4-periphery/lib/v4-core/src/interfaces/IHooks.sol";
+import { PoolKey } from "../../../../lib/v4-periphery/lib/v4-core/src/types/PoolKey.sol";
 import { TickMath } from "../../../../lib/v4-periphery/lib/v4-core/src/libraries/TickMath.sol";
 import { UniswapV4HooksRegistry_Fuzz_Test } from "./_UniswapV4HooksRegistry.fuzz.t.sol";
 
@@ -53,6 +56,42 @@ contract GetAssetModule_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4HooksRegist
         assertEq(assetModule, address(0));
     }
 
+    function testFuzz_Success_getAssetModule_NoAM_OnlyBeforeRemoveLiquidityFlag(
+        address hooks,
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity
+    ) public {
+        // Given: Hooks with the before and without the after remove liquidity flag.
+        hooks = address(uint160(hooks) & ~Hooks.AFTER_REMOVE_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG);
+
+        // And: A position in a pool with those hooks.
+        setPositionWithHooks(hooks, tokenId, tickLower, tickUpper, liquidity);
+
+        // When: The asset module of the position is read.
+        // Then: It is the zero address.
+        assertEq(v4HooksRegistry.getAssetModule(tokenId), address(0));
+    }
+
+    function testFuzz_Success_getAssetModule_NoAM_OnlyAfterRemoveLiquidityFlag(
+        address hooks,
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity
+    ) public {
+        // Given: Hooks with the after and without the before remove liquidity flag.
+        hooks = address(uint160(hooks) & ~Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG | Hooks.AFTER_REMOVE_LIQUIDITY_FLAG);
+
+        // And: A position in a pool with those hooks.
+        setPositionWithHooks(hooks, tokenId, tickLower, tickUpper, liquidity);
+
+        // When: The asset module of the position is read.
+        // Then: It is the zero address.
+        assertEq(v4HooksRegistry.getAssetModule(tokenId), address(0));
+    }
+
     function testFuzz_Success_getAssetModule_InvalidTokenId(uint96 tokenId) public view {
         // Given : tokenId is invalid as no positions are previously minted
         // When : Calling getAssetModule()
@@ -60,6 +99,15 @@ contract GetAssetModule_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4HooksRegist
 
         // Then : It should return the zero address
         assertEq(assetModule, address(0));
+    }
+
+    function testFuzz_Success_getAssetModule_BurnedId(int24 tickLower, int24 tickUpper, uint256 liquidity) public {
+        // Given: A position that is burned.
+        uint256 tokenId = mintAndBurnPosition(tickLower, tickUpper, liquidity);
+
+        // When: The asset module of the position is read.
+        // Then: It is the zero address.
+        assertEq(v4HooksRegistry.getAssetModule(tokenId), address(0));
     }
 
     function testFuzz_Success_getAssetModule_SpecificV4AM(
@@ -97,6 +145,64 @@ contract GetAssetModule_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4HooksRegist
 
         // Then: It should return the correct asset module.
         assertEq(assetModule, assetModule_);
+    }
+
+    function testFuzz_Success_getAssetModule_SpecificV4AM_OnlyBeforeRemoveLiquidityFlag(
+        address hooks,
+        address assetModule,
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity
+    ) public {
+        // Given: Hooks with the before and without the after remove liquidity flag.
+        hooks = address(uint160(hooks) & ~Hooks.AFTER_REMOVE_LIQUIDITY_FLAG | Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG);
+
+        // And: The hooks have their own asset module.
+        v4HooksRegistry.setHooksToAssetModule(hooks, assetModule);
+
+        // And: A position in a pool with those hooks.
+        setPositionWithHooks(hooks, tokenId, tickLower, tickUpper, liquidity);
+
+        // When: The asset module of the position is read.
+        // Then: It is the asset module of the hooks.
+        assertEq(v4HooksRegistry.getAssetModule(tokenId), assetModule);
+    }
+
+    function testFuzz_Success_getAssetModule_SpecificV4AM_OnlyAfterRemoveLiquidityFlag(
+        address hooks,
+        address assetModule,
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity
+    ) public {
+        // Given: Hooks with the after and without the before remove liquidity flag.
+        hooks = address(uint160(hooks) & ~Hooks.BEFORE_REMOVE_LIQUIDITY_FLAG | Hooks.AFTER_REMOVE_LIQUIDITY_FLAG);
+
+        // And: The hooks have their own asset module.
+        v4HooksRegistry.setHooksToAssetModule(hooks, assetModule);
+
+        // And: A position in a pool with those hooks.
+        setPositionWithHooks(hooks, tokenId, tickLower, tickUpper, liquidity);
+
+        // When: The asset module of the position is read.
+        // Then: It is the asset module of the hooks.
+        assertEq(v4HooksRegistry.getAssetModule(tokenId), assetModule);
+    }
+
+    function testFuzz_Success_getAssetModule_DefaultV4AM_NoHooks(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity
+    ) public {
+        // Given: A position in a pool without hooks.
+        setPositionWithHooks(address(0), tokenId, tickLower, tickUpper, liquidity);
+
+        // When: The asset module of the position is read.
+        // Then: It is the default asset module.
+        assertEq(v4HooksRegistry.getAssetModule(tokenId), address(uniswapV4AM));
     }
 
     function testFuzz_Success_getAssetModule_DefaultV4AM(

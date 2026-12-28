@@ -70,23 +70,49 @@ contract UpgradeAccount_AccountPlaceholder_Fuzz_Test is AccountPlaceholder_Fuzz_
         factory.upgradeAccountVersion(address(account), accountPlaceholderVersion, proofs);
     }
 
-    function testFuzz_Success_upgradeAccountVersion_ToVersion3(uint32 time) public {
+    function testFuzz_Success_upgradeAccount_Paused(uint32 time) public {
+        // Given: The Accounts Guard is paused.
+        vm.prank(users.owner);
+        accountsGuard.setPauseFlag(true);
+
+        // And: The placeholder version can be upgraded to version 5.
         uint256 accountPlaceholderVersion = factory.latestAccountVersion();
-        bytes32 root = keccak256(abi.encodePacked(accountPlaceholderVersion, uint256(3)));
+        factory.setVersionRoot(keccak256(abi.encodePacked(accountPlaceholderVersion, uint256(5))));
+
+        // When: accountOwner upgrades the Account.
+        vm.warp(time);
+        vm.prank(users.accountOwner);
+        factory.upgradeAccountVersion(address(account_), 5, new bytes32[](0));
+
+        // Then: The Account version is updated.
+        assertEq(account_.ACCOUNT_VERSION(), 5);
+    }
+
+    function testFuzz_Success_upgradeAccountVersion_ToVersion5(uint32 time) public {
+        uint256 accountPlaceholderVersion = factory.latestAccountVersion();
+        bytes32 root = keccak256(abi.encodePacked(accountPlaceholderVersion, uint256(5)));
         factory.setVersionRoot(root);
 
         vm.warp(time);
 
-        // When: "users.accountOwner" Upgrade the account to AccountV3Logic.
+        // When: "users.accountOwner" Upgrade the account to AccountV5Logic.
+        // Then: The hook on the new logic is called with the old parameters.
+        vm.expectCall(
+            address(account_),
+            abi.encodeCall(
+                account_.upgradeHook,
+                (address(accountPlaceholderLogic), address(0), accountPlaceholderVersion, bytes(""))
+            )
+        );
         bytes32[] memory proofs = new bytes32[](0);
         vm.startPrank(users.accountOwner);
         vm.expectEmit();
-        emit Factory.AccountUpgraded(address(account_), 3);
-        factory.upgradeAccountVersion(address(account_), 3, proofs);
+        emit Factory.AccountUpgraded(address(account_), 5);
+        factory.upgradeAccountVersion(address(account_), 5, proofs);
         vm.stopPrank();
 
         // And: The Account version is updated.
-        assertEq(account_.ACCOUNT_VERSION(), 3);
+        assertEq(account_.ACCOUNT_VERSION(), 5);
 
         // And: lastActionTimestamp is updated.
         assertEq(account_.lastActionTimestamp(), time);
@@ -106,6 +132,14 @@ contract UpgradeAccount_AccountPlaceholder_Fuzz_Test is AccountPlaceholder_Fuzz_
         vm.warp(time);
 
         // When: "users.accountOwner" Upgrade the account to AccountV4Logic.
+        // Then: The hook on the new logic is called with the old parameters.
+        vm.expectCall(
+            address(account_),
+            abi.encodeCall(
+                account_.upgradeHook,
+                (address(accountPlaceholderLogic), address(0), accountPlaceholderVersion, bytes(""))
+            )
+        );
         bytes32[] memory proofs = new bytes32[](0);
         vm.startPrank(users.accountOwner);
         vm.expectEmit();

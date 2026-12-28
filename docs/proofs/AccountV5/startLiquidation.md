@@ -1,0 +1,9 @@
+# AccountV5.startLiquidation
+
+Code: `src/accounts/AccountV5.sol` `startLiquidation` (:554-584), `src/libraries/AssetValuationLib.sol` `_calculateLiquidationValue`, behind a proxy. Any owner, liquidator, creditor, numeraire, registry, minimum margin, auction flag, last action and time. The liquidator that calls is the test contract, every other caller and liquidator is any address. Fixed: one stored ERC20, ERC721 and ERC1155, each with any contract, id and balance. The creditor is a mock or none. Fixed: the registry returns two values below 2^128 with factors below 2^16. The guard, the registry and the creditors are mocks that revert with any word or return any answer.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| reverts at its first failing check: `OnlyLiquidator`, the revert of `lock`, the revert of `getValuesInNumeraire`, a revert without data without a creditor, the revert of `startLiquidation` of the creditor, `Panic(0x11)` when the open position plus the minimum margin is 2^256 or more, `AccountNotLiquidatable` for an open position of zero and for a liquidation value of at least that sum, the revert of `unLock` | proven | test/symbolic/accounts/AccountV5.symbolic.t.sol:690 `prove_startLiquidation_RevertsAtItsFirstFailingCheckAndStartsTheAuction` |
+| else returns all stored assets, the creditor, the minimum margin, the open position and the values, and writes only the auction flag and the last action; the guard does not check the pause | proven | test/symbolic/accounts/AccountV5.symbolic.t.sol:690 `prove_startLiquidation_RevertsAtItsFirstFailingCheckAndStartsTheAuction` |
+| has no check of its own against a second call during an auction | proven | test/symbolic/accounts/AccountV5.symbolic.t.sol:690 `prove_startLiquidation_RevertsAtItsFirstFailingCheckAndStartsTheAuction`, which starts from any auction flag: the open position the creditor returns decides |

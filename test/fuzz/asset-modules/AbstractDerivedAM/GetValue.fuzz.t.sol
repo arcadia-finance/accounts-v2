@@ -5,6 +5,7 @@
 pragma solidity ^0.8.0;
 
 import { AbstractDerivedAM_Fuzz_Test } from "./_AbstractDerivedAM.fuzz.t.sol";
+import { AssetValuationLib } from "../../../../src/libraries/AssetValuationLib.sol";
 
 /**
  * @notice Fuzz tests for the function "getValue" of contract "AbstractDerivedAM".
@@ -91,5 +92,76 @@ contract GetValue_AbstractDerivedAM_Fuzz_Test is AbstractDerivedAM_Fuzz_Test {
         // And: Transaction returns correct "valueInUsd".
         uint256 expectedValueInUsd = rateUnderlyingAssetToUsd * assetState.exposureAssetToUnderlyingAsset / 1e18;
         assertEq(actualValueInUsd, expectedValueInUsd);
+    }
+
+    function testFuzz_Success_getValue_DerivedUnderlyingAsset(
+        DerivedAMAssetState memory assetState,
+        DerivedAMProtocolState memory underlyingProtocolState,
+        DerivedAMAssetState memory underlyingAssetState,
+        UnderlyingAssetModuleState memory underlyingPMState,
+        uint16[2] memory assetFactors,
+        uint16[2] memory riskFactors,
+        uint256 amount
+    ) public {
+        // Given: The underlying asset is a derived asset with its own underlying asset.
+        vm.assume(underlyingAssetState.asset != underlyingAssetState.underlyingAsset);
+        assetState.assetId = bound(assetState.assetId, 0, type(uint96).max);
+        underlyingAssetState.assetId = bound(underlyingAssetState.assetId, 0, type(uint96).max);
+        underlyingAssetState.underlyingAssetId = bound(underlyingAssetState.underlyingAssetId, 0, type(uint96).max);
+
+        // And: No value overflows.
+        underlyingPMState.assetUnit = uint64(bound(underlyingPMState.assetUnit, 1, type(uint64).max));
+        underlyingPMState.rateInUsd = bound(underlyingPMState.rateInUsd, 0, type(uint256).max / 1e18);
+        uint256 rateInUsd = 1e18 * underlyingPMState.rateInUsd / underlyingPMState.assetUnit;
+        if (rateInUsd > 0) {
+            underlyingAssetState.exposureAssetToUnderlyingAsset =
+                bound(underlyingAssetState.exposureAssetToUnderlyingAsset, 0, type(uint256).max / rateInUsd);
+        }
+        rateInUsd = rateInUsd * underlyingAssetState.exposureAssetToUnderlyingAsset / 1e18;
+        if (rateInUsd > 0) {
+            assetState.exposureAssetToUnderlyingAsset =
+                bound(assetState.exposureAssetToUnderlyingAsset, 0, type(uint256).max / rateInUsd);
+        }
+
+        // And: State is persisted.
+        setDerivedUnderlyingAsset(assetState, underlyingProtocolState, underlyingAssetState, underlyingPMState);
+        setDerivedAMAssetState(assetState);
+
+        // And: The primary asset and both derived modules have risk factors.
+        assetFactors[1] = uint16(bound(assetFactors[1], 0, AssetValuationLib.ONE_4));
+        assetFactors[0] = uint16(bound(assetFactors[0], 0, assetFactors[1]));
+        riskFactors[0] = uint16(bound(riskFactors[0], 0, AssetValuationLib.ONE_4));
+        riskFactors[1] = uint16(bound(riskFactors[1], 0, AssetValuationLib.ONE_4));
+        vm.startPrank(address(registry));
+        primaryAM.setRiskParameters(
+            assetState.creditor,
+            underlyingAssetState.underlyingAsset,
+            underlyingAssetState.underlyingAssetId,
+            0,
+            assetFactors[0],
+            assetFactors[1]
+        );
+        underlyingDerivedAM.setRiskParameters(assetState.creditor, 0, riskFactors[0]);
+        derivedAM.setRiskParameters(assetState.creditor, 0, riskFactors[1]);
+        vm.stopPrank();
+
+        // When: "getValue" is called.
+        (uint256 valueInUsd, uint256 collateralFactor, uint256 liquidationFactor) =
+            derivedAM.getValue(assetState.creditor, assetState.asset, assetState.assetId, amount);
+
+        // Then: The value is priced through both derived modules.
+        assertEq(valueInUsd, rateInUsd * assetState.exposureAssetToUnderlyingAsset / 1e18);
+
+        // And: The factors are lowered by the risk factor of both derived modules.
+        assertEq(
+            collateralFactor,
+            uint256(assetFactors[0]) * riskFactors[0] / AssetValuationLib.ONE_4 * riskFactors[1]
+                / AssetValuationLib.ONE_4
+        );
+        assertEq(
+            liquidationFactor,
+            uint256(assetFactors[1]) * riskFactors[0] / AssetValuationLib.ONE_4 * riskFactors[1]
+                / AssetValuationLib.ONE_4
+        );
     }
 }

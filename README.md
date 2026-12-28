@@ -39,8 +39,9 @@ Account logic is versioned in the Factory. Owners can upgrade an existing Accoun
 | 2       | [`AccountV2.sol`](src/accounts/AccountV2.sol) | Spot   | `0xd8AF1F1dEe6EA38f9c08b5cfa31e01ad2Bfbef28` |
 | 3       | [`AccountV3.sol`](src/accounts/AccountV3.sol) | Margin | `0x78Db6a136EdD0F70bEd7a6eb5ca2fDF6eE16E8D6` |
 | 4       | [`AccountV4.sol`](src/accounts/AccountV4.sol) | Spot   | `0xe976BFb44f9322164ca6fdA6C5B84fBb6163D442` |
+| 5       | [`AccountV5.sol`](src/accounts/AccountV5.sol) | Margin | `0xA9FBC5006E7a670C5024aD8C5bdCde26ecC1B866` |
 
-Versions 3 and 4 are available on every supported chain. All versions share the storage layout in [`AccountStorageV1`](src/accounts/AccountStorageV1.sol).
+All versions share the storage layout in [`AccountStorageV1`](src/accounts/AccountStorageV1.sol).
 
 ### Flash Actions
 
@@ -94,7 +95,7 @@ src
 ├── Factory.sol         Deploys Accounts, tracks ownership (ERC-721), manages versions and upgrades
 ├── Proxy.sol           ERC-1967 proxy that every Account is deployed as
 ├── abstracts/          Creditor base contract
-├── accounts/           Account implementations (V1 to V4), shared storage layout, AccountsGuard
+├── accounts/           Account implementations (V1 to V5), shared storage layout, AccountsGuard
 ├── asset-modules/      Primary and Derived Asset Modules, one folder per protocol
 ├── guardians/          Emergency pause logic for the Factory and the Registry
 ├── oracle-modules/     Chainlink and RedStone Oracle Modules
@@ -105,6 +106,7 @@ test
 ├── fuzz/               Fuzz tests, one folder per contract
 ├── gas/                Gas benchmarks
 ├── invariant/          Invariant tests
+├── symbolic/           Symbolic proofs and Lean theorems
 └── utils/              Fixtures, mocks and test extensions
 ```
 
@@ -137,13 +139,27 @@ Run the tests:
 forge test
 ```
 
-Fuzz runs are set per Foundry profile: `default` (50 runs), `gh` (200 runs, used in CI) and `hf` (2,000 runs):
+Fuzz runs are set per Foundry profile: `default` (50 runs), `gh` (200 runs, used in CI) and `hf` (2,000 runs, used in CI on `main`):
 
 ```shell
 FOUNDRY_PROFILE=hf forge test
 ```
 
-CI also checks formatting with `forge fmt --check`.
+The `solar` profile compiles with [Solar](https://github.com/paradigmxyz/solar). Build the fixtures with a pinned pragma once with solc, then run any test:
+
+```shell
+forge build --no-lint test/CompilePragma*.t.sol
+FOUNDRY_PROFILE=pragma forge build --no-lint test/CompilePragma*.t.sol
+FOUNDRY_PROFILE=solar forge test
+```
+
+CI also checks formatting with `forge fmt --check`. The invariant tests and the symbolic proofs do not run in CI. Run the invariant tests with:
+
+```shell
+forge test --match-path 'test/invariant/*'
+```
+
+The states, transitions and invariants of the contracts are in [docs/states-and-invariants.md](docs/states-and-invariants.md). The proven claims, and how to run the proofs, are in [docs/proofs/README.md](docs/proofs/README.md).
 
 ## Integrating
 

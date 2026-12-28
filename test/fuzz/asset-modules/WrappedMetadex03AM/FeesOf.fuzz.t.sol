@@ -26,6 +26,17 @@ contract FeesOf_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fuzz_Test {
                               TESTS
     //////////////////////////////////////////////////////////////*/
 
+    function testFuzz_Success_feesOf_NonExistingPosition(uint256 positionId) public view {
+        // Given: A position that was never minted.
+
+        // When: The fees of the position are read.
+        (uint256 fee0, uint256 fee1) = wrappedMetadex03AM.feesOf(positionId);
+
+        // Then: No fees are owed.
+        assertEq(fee0, 0);
+        assertEq(fee1, 0);
+    }
+
     function testFuzz_Success_feesOf(
         WrappedAerodromeAM.PoolState memory poolState,
         WrappedAerodromeAM.PositionState memory positionState,

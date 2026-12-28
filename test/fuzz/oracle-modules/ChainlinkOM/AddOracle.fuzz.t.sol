@@ -8,7 +8,9 @@ import { ChainlinkOM_Fuzz_Test } from "./_ChainlinkOM.fuzz.t.sol";
 
 import { ArcadiaOracle } from "../../../utils/mocks/oracles/ArcadiaOracle.sol";
 import { ChainlinkOM } from "../../../../src/oracle-modules/ChainlinkOM.sol";
+import { ChainlinkOMExtension } from "../../../utils/extensions/ChainlinkOMExtension.sol";
 import { OracleModule } from "../../../../src/oracle-modules/abstracts/AbstractOM.sol";
+import { RegistryErrors } from "../../../../src/libraries/Errors.sol";
 
 /**
  * @notice Fuzz tests for the function "addOracle" of contract "ChainlinkOM".
@@ -36,7 +38,7 @@ contract AddOracle_ChainlinkOM_Fuzz_Test is ChainlinkOM_Fuzz_Test {
     ) public {
         vm.assume(unprivilegedAddress != users.owner);
 
-        vm.prank(users.unprivilegedAddress);
+        vm.prank(unprivilegedAddress);
         vm.expectRevert("UNAUTHORIZED");
         chainlinkOM.addOracle(oracle, baseAsset, quoteAsset, cutOffTime);
     }
@@ -59,7 +61,7 @@ contract AddOracle_ChainlinkOM_Fuzz_Test is ChainlinkOM_Fuzz_Test {
         uint32 cutOffTime
     ) public canReceiveERC721(oracle) {
         vm.assume(oracle != address(account));
-        vm.assume(oracle != address(accountV3Logic));
+        vm.assume(oracle != address(accountV5Logic));
         vm.assume(!isPrecompile(oracle));
 
         vm.prank(users.owner);
@@ -83,6 +85,23 @@ contract AddOracle_ChainlinkOM_Fuzz_Test is ChainlinkOM_Fuzz_Test {
 
         vm.prank(users.owner);
         vm.expectRevert(ChainlinkOM.Max18Decimals.selector);
+        chainlinkOM.addOracle(address(oracle), baseAsset, quoteAsset, cutOffTime);
+    }
+
+    function testFuzz_Revert_addOracle_OracleModuleNotInRegistry(
+        bytes16 baseAsset,
+        bytes16 quoteAsset,
+        uint32 cutOffTime,
+        uint8 decimals
+    ) public {
+        decimals = uint8(bound(decimals, 0, 18));
+        ArcadiaOracle oracle = new ArcadiaOracle(decimals, "STABLE1 / USD");
+
+        // Given: The Oracle Module is not added to the Registry.
+        chainlinkOM = new ChainlinkOMExtension(users.owner, address(registry));
+
+        vm.prank(users.owner);
+        vm.expectRevert(RegistryErrors.OnlyOracleModule.selector);
         chainlinkOM.addOracle(address(oracle), baseAsset, quoteAsset, cutOffTime);
     }
 

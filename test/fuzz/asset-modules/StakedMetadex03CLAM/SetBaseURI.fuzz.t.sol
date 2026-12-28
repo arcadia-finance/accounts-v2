@@ -50,6 +50,18 @@ contract SetBaseURI_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Te
         assertEq(stakedMetadex03CLAM.baseURI(), uri);
     }
 
+    function testFuzz_Success_uriOfId_EmptyBaseURI(uint256 id) public {
+        // Given: An empty base URI is stored.
+        vm.prank(users.owner);
+        stakedMetadex03CLAM.setBaseURI("");
+
+        // When: The token URI of an id is read.
+        string memory actualUri = stakedMetadex03CLAM.tokenURI(id);
+
+        // Then: The token URI is empty.
+        assertEq(actualUri, "");
+    }
+
     function testFuzz_Success_uriOfId(string calldata uri, uint256 id) public {
         // Given: A non-empty base URI is stored.
         vm.assume(bytes(uri).length > 0);

@@ -74,7 +74,7 @@ contract GetUnderlyingAssetsAmounts_StakedMetadex03CLAM_Fuzz_Test is StakedMetad
             uint256 assetId = _stakePosition(position);
 
             // And: The reward growth of the pool moved.
-            vm.warp(block.timestamp + 1);
+            vm.warp(vm.getBlockTimestamp() + 1);
             stdstore.target(address(pool))
                 .sig(pool.rewardGrowthGlobalX128.selector)
                 .checked_write(rewardGrowthGlobalX128Current);
@@ -133,7 +133,7 @@ contract GetUnderlyingAssetsAmounts_StakedMetadex03CLAM_Fuzz_Test is StakedMetad
             uint256 assetId = _stakePosition(position);
 
             // And: The reward growth of the pool moved.
-            vm.warp(block.timestamp + 1);
+            vm.warp(vm.getBlockTimestamp() + 1);
             stdstore.target(address(pool))
                 .sig(pool.rewardGrowthGlobalX128.selector)
                 .checked_write(rewardGrowthGlobalX128Current);

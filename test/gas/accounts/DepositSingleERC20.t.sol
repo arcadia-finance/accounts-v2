@@ -5,10 +5,10 @@
 pragma solidity ^0.8.0;
 
 import { Gas_Test } from "../Gas.t.sol";
-import { AccountV3 } from "../../../src/accounts/AccountV3.sol";
+import { AccountV5 } from "../../../src/accounts/AccountV5.sol";
 
 /**
- * @notice Fuzz tests for the function "closeMarginAccount" of contract "AccountV3".
+ * @notice Fuzz tests for the function "closeMarginAccount" of contract "AccountV5".
  */
 contract Deposits_SingleERC20_Gas_Test is Gas_Test {
     /* ///////////////////////////////////////////////////////////////
@@ -22,7 +22,7 @@ contract Deposits_SingleERC20_Gas_Test is Gas_Test {
     function setUp() public override {
         Gas_Test.setUp();
         vm.prank(users.accountOwner);
-        newAccount = factory.createAccount(1_000_000, 3, address(creditorStable1));
+        newAccount = factory.createAccount(1_000_000, 5, address(creditorStable1));
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -31,7 +31,7 @@ contract Deposits_SingleERC20_Gas_Test is Gas_Test {
 
     function testGas_Deposit_ERC20_Single() public {
         vm.pauseGasMetering();
-        (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV3 account) =
+        (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV5 account) =
             prepareDepositSingleErc20(newAccount);
         vm.resumeGasMetering();
         vm.prank(users.accountOwner);
@@ -40,7 +40,7 @@ contract Deposits_SingleERC20_Gas_Test is Gas_Test {
 
     function testGas_Value_ERC20_Single() public {
         vm.pauseGasMetering();
-        (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV3 account) =
+        (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV5 account) =
             prepareDepositSingleErc20(newAccount);
         vm.prank(users.accountOwner);
         account.deposit(assets, ids, amounts);
@@ -51,7 +51,7 @@ contract Deposits_SingleERC20_Gas_Test is Gas_Test {
 
     function testGas_GenerateAssetData_ERC20_Single() public {
         vm.pauseGasMetering();
-        (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV3 account) =
+        (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV5 account) =
             prepareDepositSingleErc20(newAccount);
         vm.prank(users.accountOwner);
         account.deposit(assets, ids, amounts);
@@ -62,7 +62,7 @@ contract Deposits_SingleERC20_Gas_Test is Gas_Test {
 
     function testGas_Withdraw_ERC20_Single() public {
         vm.pauseGasMetering();
-        (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV3 account) =
+        (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV5 account) =
             prepareDepositSingleErc20(newAccount);
         vm.prank(users.accountOwner);
         account.deposit(assets, ids, amounts);

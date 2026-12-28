@@ -4,10 +4,28 @@ name: Foundry Tests
 
 jobs:
   check:
-    name: Foundry project
+    name: Foundry project (${{ matrix.shard.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The second shard runs every path the first one does not, next to the paths foundry.toml leaves out.
+        shard:
+          - { name: concentrated liquidity, args: "--match-path 'test/fuzz/asset-modules/{StakedMetadex03CLAM,Metadex03CLAM,UniswapV3AM}/**'" }
+          - { name: rest, args: "--no-match-path '{**/script/**,test/fork/**,test/fuzz/asset-modules/{StakedMetadex03CLAM,Metadex03CLAM,UniswapV3AM}/**}'" }
     steps:
       - uses: actions/checkout@v5
+
+      # The commits pinned in lib/ decide what the submodules contain, nested ones included.
+      - name: Read the pinned submodule commits
+        id: submodules
+        run: echo "key=$(git ls-tree HEAD lib/ | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore submodules
+        uses: actions/cache@v5
+        with:
+          path: .git/modules
+          key: submodules-${{ steps.submodules.outputs.key }}
 
       - name: Check out the submodules that are compiled
         run: |
@@ -22,19 +40,35 @@ jobs:
       - name: Run format
         run: forge fmt --check
 
-      - name: Install Tenderly CLI
-        run: curl https://raw.githubusercontent.com/Tenderly/tenderly-cli/master/scripts/install-linux.sh | sudo sh
+      - name: Restore build
+        id: build
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            out
+            cache/solidity-files-cache.json
+          key: build-${{ steps.submodules.outputs.key }}-${{ hashFiles('src/**', 'test/**', 'foundry.toml') }}
+          restore-keys: |
+            build-${{ steps.submodules.outputs.key }}-
+            build-
 
       - name: Build
-        run: FOUNDRY_PROFILE=gh forge build
+        run: |
+          FOUNDRY_PROFILE=gh forge build test/CompilePragma8Dot36.t.sol test/fuzz/asset-modules/*Metadex*/
+          FOUNDRY_PROFILE=gh forge build test/CompilePragma8Dot36.t.sol test/fuzz/asset-modules
+          FOUNDRY_PROFILE=gh forge build
+
+      - name: Save build
+        if: steps.build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            out
+            cache/solidity-files-cache.json
+          key: ${{ steps.build.outputs.cache-primary-key }}
 
       - name: Run tests
-        run: |
-          export RPC_URL=$(tenderly devnet spawn-rpc --project arcadia-finance-tenderly --template basetest2 --account ${TENDERLY_ACCOUNT_ID} --access_key ${TENDERLY_ACCESS_KEY} 2>&1)
-          FOUNDRY_PROFILE=gh forge test -vvv
-        env:
-          TENDERLY_ACCESS_KEY: ${{ secrets.TENDERLY_ACCESS_KEY }}
-          TENDERLY_ACCOUNT_ID: ${{ secrets.TENDERLY_ACCOUNT_ID }}
+        run: FOUNDRY_PROFILE=gh forge test ${{ matrix.shard.args }} -vvv
 
 concurrency:
   group: ${{ github.head_ref }}

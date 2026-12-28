@@ -4,7 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
-import { AssetValueAndRiskFactors } from "../../../../src/libraries/AssetValuationLib.sol";
+import { AssetValuationLib, AssetValueAndRiskFactors } from "../../../../src/libraries/AssetValuationLib.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
 import { FixedPoint128 } from "../../../../src/asset-modules/UniswapV3/libraries/FixedPoint128.sol";
 import { FixedPoint96 } from "../../../../src/asset-modules/UniswapV3/libraries/FixedPoint96.sol";
@@ -57,6 +57,16 @@ abstract contract StakedMetadex03CLAM_Fuzz_Test is Fuzz_Test, Metadex03CLFixture
         uint64 priceToken0;
         uint64 priceToken1;
         uint80 liquidity;
+    }
+
+    struct RiskFactors {
+        uint16 riskFactor;
+        uint16 collateralFactor0;
+        uint16 collateralFactor1;
+        uint16 collateralFactorReward;
+        uint16 liquidationFactor0;
+        uint16 liquidationFactor1;
+        uint16 liquidationFactorReward;
     }
 
     /*////////////////////////////////////////////////////////////////
@@ -151,7 +161,10 @@ abstract contract StakedMetadex03CLAM_Fuzz_Test is Fuzz_Test, Metadex03CLFixture
     }
 
     function deployAndAddGaugeWithRewardToken(int24 tick) internal {
-        ERC20Mock other = new ERC20Mock("Token A", "TOKENA", 18);
+        deployAndAddGaugeWithRewardToken(tick, new ERC20Mock("Token A", "TOKENA", 18));
+    }
+
+    function deployAndAddGaugeWithRewardToken(int24 tick, ERC20Mock other) internal {
         addAssetToArcadia(address(other), 1e18);
         (token0, token1) =
             rewardToken < address(other) ? (ERC20Mock(rewardToken), other) : (other, ERC20Mock(rewardToken));
@@ -290,7 +303,7 @@ abstract contract StakedMetadex03CLAM_Fuzz_Test is Fuzz_Test, Metadex03CLFixture
         assetId = _stakePosition(position);
 
         addEmissionsToGauge(address(gauge), emissions);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
     }
 
     function _stageRoot() internal {
@@ -465,6 +478,60 @@ abstract contract StakedMetadex03CLAM_Fuzz_Test is Fuzz_Test, Metadex03CLFixture
             })
         );
         vm.stopPrank();
+    }
+
+    // forge-lint: disable-next-item(unsafe-typecast)
+    function stageRiskFactors(RiskFactors memory riskFactors) internal returns (RiskFactors memory) {
+        // Stages the risk factors of the creditor for the underlying assets and for the asset module.
+        riskFactors.riskFactor = uint16(bound(riskFactors.riskFactor, 0, AssetValuationLib.ONE_4));
+        riskFactors.liquidationFactor0 = uint16(bound(riskFactors.liquidationFactor0, 0, AssetValuationLib.ONE_4));
+        riskFactors.liquidationFactor1 = uint16(bound(riskFactors.liquidationFactor1, 0, AssetValuationLib.ONE_4));
+        riskFactors.liquidationFactorReward =
+            uint16(bound(riskFactors.liquidationFactorReward, 0, AssetValuationLib.ONE_4));
+        riskFactors.collateralFactor0 = uint16(bound(riskFactors.collateralFactor0, 0, riskFactors.liquidationFactor0));
+        riskFactors.collateralFactor1 = uint16(bound(riskFactors.collateralFactor1, 0, riskFactors.liquidationFactor1));
+        riskFactors.collateralFactorReward =
+            uint16(bound(riskFactors.collateralFactorReward, 0, riskFactors.liquidationFactorReward));
+
+        vm.startPrank(users.riskManager);
+        registry.setRiskParametersOfPrimaryAsset(
+            address(creditorUsd),
+            address(token0),
+            0,
+            type(uint112).max,
+            riskFactors.collateralFactor0,
+            riskFactors.liquidationFactor0
+        );
+        registry.setRiskParametersOfPrimaryAsset(
+            address(creditorUsd),
+            address(token1),
+            0,
+            type(uint112).max,
+            riskFactors.collateralFactor1,
+            riskFactors.liquidationFactor1
+        );
+        registry.setRiskParametersOfPrimaryAsset(
+            address(creditorUsd),
+            rewardToken,
+            0,
+            type(uint112).max,
+            riskFactors.collateralFactorReward,
+            riskFactors.liquidationFactorReward
+        );
+        registry.setRiskParametersOfDerivedAM(
+            address(creditorUsd), address(stakedMetadex03CLAM), type(uint112).max, riskFactors.riskFactor
+        );
+        vm.stopPrank();
+
+        return riskFactors;
+    }
+
+    function setFeeGrowth(uint256 feeGrowthGlobal0X128, uint256 feeGrowthGlobal1X128) internal {
+        // Writes the global fee growth to the pool, which holds the uint128 of fees a position can be owed.
+        stdstore.target(address(pool)).sig("feeGrowthGlobal0X128()").checked_write(feeGrowthGlobal0X128);
+        stdstore.target(address(pool)).sig("feeGrowthGlobal1X128()").checked_write(feeGrowthGlobal1X128);
+        deal(address(token0), address(pool), token0.balanceOf(address(pool)) + type(uint128).max);
+        deal(address(token1), address(pool), token1.balanceOf(address(pool)) + type(uint128).max);
     }
 
     function getValuation(uint256 assetId)

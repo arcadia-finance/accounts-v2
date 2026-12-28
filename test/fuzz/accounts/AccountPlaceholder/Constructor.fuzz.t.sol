@@ -28,5 +28,6 @@ contract Constructor_AccountPlaceholder_Fuzz_Test is AccountPlaceholder_Fuzz_Tes
         assertEq(account_.FACTORY(), factory_);
         assertEq(address(account_.ACCOUNTS_GUARD()), accountsGuard_);
         assertEq(account_.ACCOUNT_VERSION(), version);
+        assertEq(account_.COOL_DOWN_PERIOD(), 5 minutes);
     }
 }

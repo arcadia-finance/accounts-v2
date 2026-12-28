@@ -5,7 +5,7 @@
 pragma solidity ^0.8.0;
 
 import { Fuzz_Test } from "../fuzz/Fuzz.t.sol";
-import { AccountV3 } from "../../src/accounts/AccountV3.sol";
+import { AccountV5 } from "../../src/accounts/AccountV5.sol";
 
 /// @notice Common logic needed by all gas tests.
 abstract contract Gas_Test is Fuzz_Test {
@@ -19,10 +19,10 @@ abstract contract Gas_Test is Fuzz_Test {
 
     function prepareDepositSingleErc20(address newAccount)
         public
-        returns (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV3 account_)
+        returns (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV5 account_)
     {
         vm.pauseGasMetering();
-        account_ = AccountV3(newAccount);
+        account_ = AccountV5(newAccount);
 
         vm.prank(users.tokenCreator);
         mockERC20.stable1.mint(users.accountOwner, 1000 * 10 ** 18);
@@ -43,10 +43,10 @@ abstract contract Gas_Test is Fuzz_Test {
 
     function prepareDepositDoubleErc20(address newAccount)
         public
-        returns (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV3 account_)
+        returns (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV5 account_)
     {
         vm.pauseGasMetering();
-        account_ = AccountV3(newAccount);
+        account_ = AccountV5(newAccount);
 
         vm.prank(users.tokenCreator);
         mockERC20.stable1.mint(users.accountOwner, 1000 * 10 ** 18);
@@ -71,10 +71,10 @@ abstract contract Gas_Test is Fuzz_Test {
 
     function prepareDepositTripleErc20(address newAccount)
         public
-        returns (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV3 account_)
+        returns (address[] memory assets, uint256[] memory ids, uint256[] memory amounts, AccountV5 account_)
     {
         vm.pauseGasMetering();
-        account_ = AccountV3(newAccount);
+        account_ = AccountV5(newAccount);
 
         vm.prank(users.tokenCreator);
         mockERC20.stable1.mint(users.accountOwner, 1000 * 10 ** 18);

@@ -59,6 +59,39 @@ contract ProcessWithdrawal_AbstractDerivedAM_Fuzz_Test is AbstractDerivedAM_Fuzz
         derivedAM.processWithdrawal(assetState.creditor, assetKey, exposureAsset);
     }
 
+    function testFuzz_Revert_processWithdrawal_UsdExposureAssetOverflow(
+        DerivedAMProtocolState memory protocolState,
+        DerivedAMAssetState memory assetState,
+        UnderlyingAssetModuleState memory underlyingPMState,
+        uint256 rateInUsd,
+        uint256 exposureAsset
+    ) public {
+        // Given: valid initial state.
+        (protocolState, assetState, underlyingPMState) = givenValidState(protocolState, assetState, underlyingPMState);
+
+        // And: "usdExposureAsset" is bigger than type(uint112).max (test-case).
+        // And: "usdExposureProtocol" does not overflow type(uint256).max.
+        uint256 maxRateInUsd = (type(uint256).max - protocolState.lastUsdExposureProtocol)
+            / (assetState.exposureAssetToUnderlyingAsset > 1e18 ? assetState.exposureAssetToUnderlyingAsset : 1e18);
+        underlyingPMState.rateInUsd = bound(
+            rateInUsd,
+            (uint256(type(uint112).max) + 1) * underlyingPMState.assetUnit / assetState.exposureAssetToUnderlyingAsset
+                + 1,
+            maxRateInUsd
+        );
+
+        // And: State is persisted.
+        setDerivedAMProtocolState(protocolState, assetState.creditor);
+        setDerivedAMAssetState(assetState);
+        setUnderlyingAssetModuleState(assetState, underlyingPMState);
+
+        // When: "_processWithdrawal" is called.
+        // Then: The transaction reverts in the safecast.
+        bytes32 assetKey = derivedAM.getKeyFromAsset(assetState.asset, assetState.assetId);
+        vm.expectRevert(bytes(""));
+        derivedAM.processWithdrawal(assetState.creditor, assetKey, exposureAsset);
+    }
+
     function testFuzz_Success_processWithdrawal_PositiveDeltaUsdExposure(
         DerivedAMProtocolState memory protocolState,
         DerivedAMAssetState memory assetState,
@@ -253,6 +286,57 @@ contract ProcessWithdrawal_AbstractDerivedAM_Fuzz_Test is AbstractDerivedAM_Fuzz
         // And: "usdExposureProtocol" is updated.
         (uint128 usdExposureProtocolActual,,) = derivedAM.riskParams(assetState.creditor);
         assertEq(usdExposureProtocolActual, 0);
+    }
+
+    function testFuzz_Success_processWithdrawal_ExposureMovedToOtherUnderlyingAsset(
+        DerivedAMAssetState memory assetState,
+        address[2] memory underlyingAssets,
+        uint256[2] memory lastAmounts,
+        uint256[2] memory amounts,
+        uint256[2] memory otherExposures,
+        uint256[2] memory ratesInUsd,
+        uint256 from
+    ) public {
+        // Given: Two distinct underlying assets.
+        vm.assume(underlyingAssets[0] != underlyingAssets[1]);
+        assetState.assetId = bound(assetState.assetId, 0, type(uint96).max);
+
+        // And: Exposure moved from one underlying asset to the other since the last deposit.
+        from = bound(from, 0, 1);
+        uint256 to = 1 - from;
+        lastAmounts[from] = bound(lastAmounts[from], 1, type(uint64).max);
+        amounts[from] = bound(amounts[from], 0, lastAmounts[from] - 1);
+        amounts[to] = bound(amounts[to], 1, type(uint64).max);
+        lastAmounts[to] = bound(lastAmounts[to], 0, amounts[to] - 1);
+
+        // And: The exposures and the USD value of both underlying assets are below their maximum.
+        for (uint256 i; i < 2; ++i) {
+            otherExposures[i] = bound(otherExposures[i], 0, type(uint112).max - 1 - type(uint64).max);
+            ratesInUsd[i] = bound(ratesInUsd[i], 0, uint256((type(uint112).max - 1) / 2) / type(uint64).max);
+        }
+
+        // And: State is persisted.
+        setMovedExposure(assetState, underlyingAssets, lastAmounts, amounts, otherExposures, ratesInUsd);
+
+        // When: "_processWithdrawal" is called.
+        bytes32 assetKey = derivedAM.getKeyFromAsset(assetState.asset, assetState.assetId);
+        uint256 usdExposureAsset =
+            derivedAM.processWithdrawal(assetState.creditor, assetKey, assetState.exposureAssetLast);
+
+        // Then: Both exposures to the underlying assets are updated.
+        for (uint256 i; i < 2; ++i) {
+            assertEq(derivedAM.getExposureAssetToUnderlyingAssetsLast(assetState.creditor, assetKey, i), amounts[i]);
+            (uint112 lastExposureAsset,,,) =
+                primaryAM.riskParams(assetState.creditor, derivedAM.getKeyFromAsset(underlyingAssets[i], 0));
+            assertEq(lastExposureAsset, otherExposures[i] + amounts[i]);
+        }
+
+        // And: The USD exposures are the value of the new amounts.
+        assertEq(usdExposureAsset, amounts[0] * ratesInUsd[0] + amounts[1] * ratesInUsd[1]);
+        (, uint256 lastUsdExposureAsset) = derivedAM.getAssetExposureLast(assetState.creditor, assetKey);
+        assertEq(lastUsdExposureAsset, usdExposureAsset);
+        (uint112 lastUsdExposureProtocol,,) = derivedAM.riskParams(assetState.creditor);
+        assertEq(lastUsdExposureProtocol, usdExposureAsset);
     }
 
     function testFuzz_Success_processWithdrawal_DuplicateUnderlyingAssets(

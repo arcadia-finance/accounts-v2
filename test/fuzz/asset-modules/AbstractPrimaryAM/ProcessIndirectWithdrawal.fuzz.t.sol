@@ -6,6 +6,9 @@ pragma solidity ^0.8.0;
 
 import { AbstractPrimaryAM_Fuzz_Test } from "./_AbstractPrimaryAM.fuzz.t.sol";
 import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
+import { BitPackingLib } from "../../../../src/libraries/BitPackingLib.sol";
+import { OracleModule } from "../../../../src/oracle-modules/abstracts/AbstractOM.sol";
+import { RevertingOracle } from "../../../utils/mocks/oracles/RevertingOracle.sol";
 
 /**
  * @notice Fuzz tests for the function "processIndirectWithdrawal" of contract "AbstractPrimaryAM".
@@ -100,17 +103,54 @@ contract ProcessIndirectWithdrawal_AbstractPrimaryAM_Fuzz_Test is AbstractPrimar
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_processIndirectWithdrawal_InactiveOracle(
+        PrimaryAMAssetState memory assetState,
+        uint256 exposureUpperAssetToAsset,
+        uint256 deltaExposureUpperAssetToAsset,
+        uint32 cutOffTime
+    ) public {
+        // Given: "exposureAsset" does not overflow.
+        assetState.exposureAssetLast = uint112(bound(assetState.exposureAssetLast, 0, type(uint112).max - 1));
+        deltaExposureUpperAssetToAsset =
+            bound(deltaExposureUpperAssetToAsset, 1, type(uint112).max - assetState.exposureAssetLast);
+
+        // And: State is persisted.
+        assetState.assetUnit = uint64(bound(assetState.assetUnit, 1, type(uint64).max));
+        setPrimaryAMAssetState(assetState);
+
+        // And: The oracle of the asset is not active.
+        RevertingOracle revertingOracle = new RevertingOracle();
+        uint80[] memory oracleIds = new uint80[](1);
+        vm.prank(users.owner);
+        oracleIds[0] = uint80(chainlinkOM.addOracle(address(revertingOracle), "REVERT", "USD", cutOffTime));
+        assetModule.setAssetInformation(
+            assetState.asset, assetState.assetId, assetState.assetUnit, BitPackingLib.pack(BA_TO_QA_SINGLE, oracleIds)
+        );
+
+        // When: Asset is indirectly withdrawn.
+        // Then: The transaction reverts with OracleModule.InactiveOracle.
+        vm.startPrank(address(registry));
+        vm.expectRevert(OracleModule.InactiveOracle.selector);
+        assetModule.processIndirectWithdrawal(
+            assetState.creditor,
+            assetState.asset,
+            assetState.assetId,
+            exposureUpperAssetToAsset,
+            int256(deltaExposureUpperAssetToAsset)
+        );
+        vm.stopPrank();
+    }
+
     function testFuzz_Success_processIndirectWithdrawal_positiveDelta(
         PrimaryAMAssetState memory assetState,
         uint256 exposureUpperAssetToAsset,
         uint256 deltaExposureUpperAssetToAsset
     ) public {
-        // Given: "exposureAsset" is smaller or equal as "exposureAssetMax" (test-case).
+        // Given: "exposureAsset" does not overflow.
         assetState.exposureAssetLast = uint112(bound(assetState.exposureAssetLast, 0, type(uint112).max - 1));
         deltaExposureUpperAssetToAsset =
             bound(deltaExposureUpperAssetToAsset, 1, type(uint112).max - assetState.exposureAssetLast);
         uint256 expectedExposure = assetState.exposureAssetLast + deltaExposureUpperAssetToAsset;
-        assetState.exposureAssetMax = uint112(bound(assetState.exposureAssetMax, expectedExposure, type(uint112).max));
 
         // And: The value of the exposure does not overflow.
         assetState.assetUnit = uint64(bound(assetState.assetUnit, 1, type(uint64).max));

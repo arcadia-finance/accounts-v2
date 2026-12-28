@@ -122,7 +122,7 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         addEmissionsToGaugeMetadex03CL(pool, address(gauge), rewardsExpected);
 
         // And: The reward is earned.
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 rewardGrowthGlobalX128Current;
         unchecked {
             rewardGrowthGlobalX128Current = rewardGrowthGlobalX128Last + rewardGrowthDeltaX128;
@@ -147,6 +147,16 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
 
         // And: The position is transferred back to the owner.
         assertEq(metadex03PositionManager.ownerOf(assetId), users.liquidityProvider);
+
+        // And: The position state is deleted.
+        {
+            (int24 tickLower, int24 tickUpper, uint128 liquidity_, address gauge_) =
+                stakedMetadex03CLAM.positionState(assetId);
+            assertEq(tickLower, 0);
+            assertEq(tickUpper, 0);
+            assertEq(liquidity_, 0);
+            assertEq(gauge_, address(0));
+        }
 
         // And: Nothing is stuck in the Asset Module, staked liquidity accrues no position fees.
         assertEq(token0.balanceOf(address(stakedMetadex03CLAM)), 0);
@@ -177,7 +187,7 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         addEmissionsToGaugeMetadex03CL(pool, address(gauge), rewardsExpected);
 
         // And: The reward is earned.
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 rewardGrowthGlobalX128Current;
         unchecked {
             rewardGrowthGlobalX128Current = rewardGrowthGlobalX128Last + rewardGrowthDeltaX128;
@@ -233,6 +243,35 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         assertEq(metadex03PositionManager.ownerOf(assetId), users.liquidityProvider);
     }
 
+    function testFuzz_Success_burn_Leaf_GaugeOfPoolReplaced(
+        StakedSlipstreamAM.PositionState memory position,
+        uint256 emissions,
+        address gaugeNew,
+        int24 tick
+    ) public {
+        // Given: A staked position whose emissions exceed the wei its share can round away.
+        emissions = bound(emissions, 2, MAX_BASE_RATE);
+        uint256 assetId = _initStakedPositionWithEarned(position, emissions, tick);
+        uint256 earned = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId));
+        assertGt(earned, 0);
+
+        // And: Another gauge is mapped to the pool.
+        vm.assume(gaugeNew != address(gauge));
+        stdstore.target(address(stakedMetadex03CLAM))
+            .sig(stakedMetadex03CLAM.poolToGauge.selector)
+            .with_key(address(pool))
+            .checked_write(gaugeNew);
+
+        // When: The liquidity provider burns the position.
+        vm.prank(users.liquidityProvider);
+        uint256 rewards = stakedMetadex03CLAM.burn(assetId);
+
+        // Then: The owner received the emissions of the gauge it was staked in and the position.
+        assertEq(rewards, earned);
+        assertEq(ERC20(receiptToken).balanceOf(users.liquidityProvider), earned);
+        assertEq(metadex03PositionManager.ownerOf(assetId), users.liquidityProvider);
+    }
+
     function testFuzz_Success_burn_Leaf_ZeroReward(StakedSlipstreamAM.PositionState memory position, int24 tick)
         public
     {
@@ -244,7 +283,8 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         uint256 assetId = _stakePosition(position);
 
         // When: The liquidity provider burns the position.
-        // Then: The Transfer event is emitted.
+        // Then: The Transfer event is emitted and no reward token is transferred.
+        vm.expectCall(receiptToken, abi.encodeWithSelector(ERC20.transfer.selector), 0);
         vm.prank(users.liquidityProvider);
         vm.expectEmit(address(stakedMetadex03CLAM));
         emit ERC721.Transfer(users.liquidityProvider, address(0), assetId);
@@ -280,6 +320,46 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         assertEq(gauge.deferredEmissions(address(stakedMetadex03CLAM)), 0);
     }
 
+    function testFuzz_Success_burn_Leaf_PenaltyActive_InsideWindow(
+        StakedSlipstreamAM.PositionState memory position,
+        uint256 emissions,
+        uint256 minStakeBlocks,
+        uint256 penaltyRate,
+        int24 tick
+    ) public {
+        // Given: A staked position with the current tick of the pool in its range.
+        position = givenValidPosition(position, 1);
+        // forge-lint: disable-next-item(unsafe-typecast)
+        tick = int24(bound(tick, position.tickLower, position.tickUpper - 1));
+        deployAndAddGauge(tick);
+        uint256 assetId = _stakePosition(position);
+
+        // And: The gauge factory penalises an early unstake, the penalty window is open.
+        minStakeBlocks = bound(minStakeBlocks, 1, MAX_MIN_STAKE_BLOCKS);
+        penaltyRate = bound(penaltyRate, 1, MAX_PIPS);
+        metadex03CLGaugeFactory.setPenaltyConfig(minStakeBlocks, penaltyRate);
+
+        // And: Emissions accrue after the stake.
+        emissions = bound(emissions, 0, MAX_BASE_RATE);
+        addEmissionsToGauge(address(gauge), emissions);
+        vm.warp(vm.getBlockTimestamp() + 1);
+        uint256 liquidity = getActualLiquidity(position);
+        uint256 grossReward =
+            FullMath.mulDiv(FullMath.mulDiv(emissions, FixedPoint128.Q128, liquidity), liquidity, FixedPoint128.Q128);
+
+        // When: The liquidity provider burns the position.
+        vm.prank(users.liquidityProvider);
+        uint256 rewards = stakedMetadex03CLAM.burn(assetId);
+
+        // Then: The reward net of the penalty is returned and paid to the owner.
+        uint256 netExpected = grossReward - grossReward * penaltyRate / MAX_PIPS;
+        assertEq(rewards, netExpected);
+        assertEq(ERC20(receiptToken).balanceOf(users.liquidityProvider), netExpected);
+
+        // And: The position is transferred back to the owner.
+        assertEq(metadex03PositionManager.ownerOf(assetId), users.liquidityProvider);
+    }
+
     function testFuzz_Success_burn_Leaf_ExcludesDeferredRewards(
         StakedSlipstreamAM.PositionState memory position,
         uint256 emissionsBurned,
@@ -296,7 +376,7 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         uint256 assetId = _stakePosition(position);
         emissionsStaked = bound(emissionsStaked, 2, MAX_BASE_RATE);
         addEmissionsToGauge(address(gauge), emissionsStaked);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 rewardsExpected = stakedMetadex03CLAM.rewardOf(assetId);
         assertGt(rewardsExpected, 0);
 
@@ -334,7 +414,7 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         uint256 assetId = _stakePosition(position);
         emissionsStaked = bound(emissionsStaked, 2, MIN_REDEEM_AMOUNT - 1);
         addEmissionsToGauge(address(gauge), emissionsStaked);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 ownReward = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId))
             - gauge.deferredEmissions(address(stakedMetadex03CLAM));
         assertGt(ownReward, 0);
@@ -360,7 +440,7 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         vm.stopPrank();
         emissionsFinal = bound(emissionsFinal, MIN_REDEEM_AMOUNT, MAX_BASE_RATE / 2);
         addEmissionsToGauge(address(gauge), emissionsFinal);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 nextReward = stakedMetadex03CLAM.rewardOf(assetId);
         vm.assume(nextReward >= MIN_REDEEM_AMOUNT);
 
@@ -404,7 +484,7 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         // And: Fresh emissions bring the reward of that position over the redeem floor.
         emissionsSecond = bound(emissionsSecond, MIN_REDEEM_AMOUNT, MAX_BASE_RATE - MIN_REDEEM_AMOUNT);
         addEmissionsToGauge(address(gauge), emissionsSecond);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 ownReward = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId))
             - gauge.deferredEmissions(address(stakedMetadex03CLAM));
         vm.assume(ownReward >= MIN_REDEEM_AMOUNT);
@@ -465,6 +545,30 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
         assertEq(ERC20(rootToken).balanceOf(surplusRecipient), held);
     }
 
+    function testFuzz_Success_burn_Leaf_ChainPaused_NonZeroEarned(
+        StakedSlipstreamAM.PositionState memory position,
+        uint256 emissions,
+        int24 tick
+    ) public {
+        // Given: A staked position whose emissions exceed the wei its share can round away.
+        emissions = bound(emissions, 2, MAX_BASE_RATE);
+        uint256 assetId = _initStakedPositionWithEarned(position, emissions, tick);
+        uint256 earned = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId));
+        assertGt(earned, 0);
+
+        // And: The chain is paused.
+        setChainStatus(ILeafVoter.ChainStatus.Paused);
+
+        // When: The liquidity provider burns the position.
+        vm.prank(users.liquidityProvider);
+        uint256 rewards = stakedMetadex03CLAM.burn(assetId);
+
+        // Then: The position is returned to the owner, the gauge defers what it could not mint.
+        assertEq(rewards, 0);
+        assertEq(metadex03PositionManager.ownerOf(assetId), users.liquidityProvider);
+        assertEq(gauge.deferredEmissions(address(stakedMetadex03CLAM)), earned);
+    }
+
     function testFuzz_Success_burn_Leaf_ChainSuspended_NonZeroEarned(
         StakedSlipstreamAM.PositionState memory position,
         uint256 emissions,
@@ -484,6 +588,31 @@ contract Burn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test {
 
         // Then: The position is transferred back to the owner, the gauge defers what it could not mint.
         assertEq(metadex03PositionManager.ownerOf(assetId), users.liquidityProvider);
+    }
+
+    function testFuzz_Success_burn_Leaf_ChainSunset_NonZeroEarned(
+        StakedSlipstreamAM.PositionState memory position,
+        uint256 emissions,
+        int24 tick
+    ) public {
+        // Given: A staked position whose emissions exceed the wei its share can round away.
+        emissions = bound(emissions, 2, MAX_BASE_RATE);
+        uint256 assetId = _initStakedPositionWithEarned(position, emissions, tick);
+        uint256 earned = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId));
+        assertGt(earned, 0);
+
+        // And: The chain is sunset.
+        setChainStatus(ILeafVoter.ChainStatus.Sunset);
+
+        // When: The liquidity provider burns the position.
+        vm.prank(users.liquidityProvider);
+        uint256 rewards = stakedMetadex03CLAM.burn(assetId);
+
+        // Then: The owner received the earned emissions and the position.
+        assertEq(rewards, earned);
+        assertEq(ERC20(receiptToken).balanceOf(users.liquidityProvider), earned);
+        assertEq(metadex03PositionManager.ownerOf(assetId), users.liquidityProvider);
+        assertEq(gauge.deferredEmissions(address(stakedMetadex03CLAM)), 0);
     }
 
     function testFuzz_Success_burn_Leaf_ChainResumed(

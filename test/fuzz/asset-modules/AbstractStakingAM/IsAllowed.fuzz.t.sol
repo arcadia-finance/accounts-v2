@@ -22,9 +22,16 @@ contract IsAllowed_AbstractStakingAM_Fuzz_Test is AbstractStakingAM_Fuzz_Test {
                               TESTS
     /////////////////////////////////////////////////////////////// */
 
-    function testFuzz_Success_isAllowed_False_BadAsset(uint256 positionId, address randomAddress) public view {
+    function testFuzz_Success_isAllowed_False_BadAsset(
+        uint256 positionId,
+        uint256 lastPositionId,
+        address randomAddress
+    ) public {
         // Given : randomAddress is not the stakingAM.
         vm.assume(randomAddress != address(stakingAM));
+
+        // And: Any number of positions is minted.
+        stakingAM.setIdCounter(lastPositionId);
 
         // When : Calling isAllowed() with the input address not equal to the Stargate AM
         bool allowed = stakingAM.isAllowed(randomAddress, positionId);

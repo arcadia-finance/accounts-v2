@@ -68,6 +68,33 @@ contract IncreaseLiquidity_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_increaseLiquidity_TransferFails(
+        uint128 amount,
+        uint128 amountSecond,
+        uint256 balance,
+        uint256 allowance,
+        bool approved
+    ) public {
+        // Given: A position in the gauge.
+        _addGauge();
+        amount = uint128(bound(amount, 1, type(uint128).max));
+        uint256 positionId = _mintPosition(users.accountOwner, amount);
+
+        // And: The LP balance or the allowance of the owner is below the amount.
+        amountSecond = uint128(bound(amountSecond, 1, type(uint128).max));
+        balance = approved ? bound(balance, 0, amountSecond - 1) : amountSecond;
+        allowance = approved ? amountSecond : bound(allowance, 0, amountSecond - 1);
+        deal(address(metadex03Pool), users.accountOwner, balance);
+
+        // When: The owner increases the liquidity of the position.
+        // Then: It reverts.
+        vm.startPrank(users.accountOwner);
+        metadex03Pool.approve(address(stakedMetadex03AM), allowance);
+        vm.expectRevert("TRANSFER_FROM_FAILED");
+        stakedMetadex03AM.increaseLiquidity(positionId, amountSecond);
+        vm.stopPrank();
+    }
+
     function testFuzz_Revert_increaseLiquidity_PenaltyWindowOpen(
         uint128 amount,
         uint128 amountSecond,
@@ -215,6 +242,81 @@ contract IncreaseLiquidity_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz
         // Then: The liquidity is increased.
         (, uint128 amountStaked,,) = stakedMetadex03AM.positionState(positionId);
         assertEq(amountStaked, amount + amountSecond);
+    }
+
+    function testFuzz_Success_increaseLiquidity_DonationBooked(
+        StakingAMStateForSurplus memory surplusState,
+        uint128 amount,
+        uint128 amountSecond,
+        uint256 emissions,
+        uint256 donation
+    ) public {
+        // Given: A valid surplus state.
+        givenValidStakingAMState(surplusState);
+        setStakedMetadex03AMState(surplusState);
+
+        // And: A position with emissions above the gauge's flooring per 1e18 of stake.
+        amount = uint128(bound(amount, 1, type(uint128).max - 1));
+        emissions = bound(emissions, uint256(amount) / PRECISION + GAUGE_ROUNDING_WEI, type(uint128).max);
+        uint256 positionId = _initPositionWithEarned(amount, emissions);
+        uint256 earned = metadex03Gauge.earned(stakedMetadex03AM.getStaker(positionId));
+
+        // And: Reward tokens reached the Asset Module outside an interaction.
+        donation = bound(donation, 1, type(uint128).max);
+        deal(receiptToken, address(stakedMetadex03AM), surplusState.lastRewardBalance + donation);
+
+        // When: The position increases its liquidity.
+        amountSecond = uint128(bound(amountSecond, 1, type(uint128).max - amount));
+        _increasePosition(users.accountOwner, positionId, amountSecond);
+
+        // Then: The donation is booked as surplus.
+        assertEq(stakedMetadex03AM.bookedSurplus(), surplusState.bookedSurplus + donation);
+
+        // And: The position is credited the earned emissions of its staker alone.
+        (,,, uint128 lastRewardPosition) = stakedMetadex03AM.positionState(positionId);
+        assertEq(lastRewardPosition, earned);
+
+        // And: The reward token balance is cached.
+        assertEq(stakedMetadex03AM.getLastRewardBalance(), surplusState.lastRewardBalance + donation + earned);
+    }
+
+    function testFuzz_Success_increaseLiquidity_DonationAndDeferredRewardsBooked(
+        uint128 amount,
+        uint128 amountSecond,
+        uint256 emissions,
+        uint256 withdrawAmount,
+        uint256 emissionsFresh,
+        uint256 donation
+    ) public {
+        // Given: The gauge deferred the emissions of a position that keeps a stake.
+        amount = uint128(bound(amount, 2, type(uint128).max));
+        emissions = bound(emissions, uint256(amount) / PRECISION + GAUGE_ROUNDING_WEI, type(uint128).max / 2);
+        (uint256 positionId, uint256 deferredEmissions) =
+            _initPositionWithDeferredRewards(amount, emissions, withdrawAmount);
+
+        // And: Fresh emissions accrue, which fit the uint128 reward share.
+        emissionsFresh = bound(emissionsFresh, 0, type(uint128).max - emissions);
+        addEmissionsToGauge(address(metadex03Gauge), emissionsFresh);
+        uint256 ownReward = metadex03Gauge.earned(stakedMetadex03AM.getStaker(positionId)) - deferredEmissions;
+
+        // And: Reward tokens reached the Asset Module outside an interaction.
+        donation = bound(donation, 1, type(uint128).max);
+        deal(receiptToken, address(stakedMetadex03AM), donation);
+
+        // When: The position increases its liquidity.
+        (, uint128 amountStaked,,) = stakedMetadex03AM.positionState(positionId);
+        amountSecond = uint128(bound(amountSecond, 1, type(uint128).max - amountStaked));
+        _increasePosition(users.accountOwner, positionId, amountSecond);
+
+        // Then: The donation and the deferred emissions are booked as surplus.
+        assertEq(stakedMetadex03AM.bookedSurplus(), donation + deferredEmissions);
+
+        // And: The position is credited the fresh emissions alone.
+        (,,, uint128 lastRewardPosition) = stakedMetadex03AM.positionState(positionId);
+        assertEq(lastRewardPosition, ownReward);
+
+        // And: The reward token balance is cached.
+        assertEq(stakedMetadex03AM.getLastRewardBalance(), donation + deferredEmissions + ownReward);
     }
 
     function testFuzz_Success_increaseLiquidity_DonationNotCredited(

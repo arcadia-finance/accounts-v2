@@ -4,6 +4,8 @@
  */
 pragma solidity ^0.8.0;
 
+import { FullMath } from "../../../../src/asset-modules/UniswapV3/libraries/FullMath.sol";
+import { LiquidityAmounts } from "../../../../src/asset-modules/UniswapV3/libraries/LiquidityAmounts.sol";
 import { Test } from "../../../../lib/forge-std/src/Test.sol";
 import { TickMath } from "../../../../src/asset-modules/UniswapV3/libraries/TickMath.sol";
 
@@ -65,6 +67,26 @@ abstract contract ConcentratedLiquidityFixture is Test {
     {
         tickLower_ = int24(bound(tickLower, TickMath.MIN_TICK, TickMath.MAX_TICK - 2));
         tickUpper_ = int24(bound(tickUpper, tickLower_ + 1, TickMath.MAX_TICK));
+    }
+
+    function givenValidLiquidity(
+        uint256 liquidity,
+        uint256 maxLiquidity,
+        uint256 maxPrincipal,
+        uint160 sqrtPriceX96,
+        int24 tickLower,
+        int24 tickUpper
+    ) public pure returns (uint128 liquidity_) {
+        // The principal is linear in the liquidity, both its amounts stay below the maximum.
+        (uint256 principal0, uint256 principal1) = LiquidityAmounts.getAmountsForLiquidity(
+            sqrtPriceX96,
+            TickMath.getSqrtRatioAtTick(tickLower),
+            TickMath.getSqrtRatioAtTick(tickUpper),
+            uint128(maxLiquidity)
+        );
+        uint256 principal = principal0 > principal1 ? principal0 : principal1;
+        if (principal >= maxPrincipal) maxLiquidity = FullMath.mulDiv(maxLiquidity, maxPrincipal, principal + 2);
+        liquidity_ = uint128(bound(liquidity, 1, maxLiquidity));
     }
 
     function isWithinAllowedRange(int24 tick) internal pure returns (bool) {

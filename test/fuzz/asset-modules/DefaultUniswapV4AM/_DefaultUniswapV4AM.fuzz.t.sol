@@ -4,10 +4,12 @@
  */
 pragma solidity ^0.8.0;
 
+import { Actions } from "../../../../lib/v4-periphery/src/libraries/Actions.sol";
 import { DefaultUniswapV4AMExtension } from "../../../../test/utils/extensions/DefaultUniswapV4AMExtension.sol";
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { FixedPointMathLib } from "../../../../lib/solmate/src/utils/FixedPointMathLib.sol";
 import { Fuzz_Test } from "../../Fuzz.t.sol";
+import { IHooks } from "../../../../lib/v4-periphery/lib/v4-core/src/interfaces/IHooks.sol";
 import { LiquidityAmounts } from "../../../../src/asset-modules/UniswapV3/libraries/LiquidityAmounts.sol";
 import {
     LiquidityAmountsExtension
@@ -158,6 +160,46 @@ abstract contract DefaultUniswapV4AM_Fuzz_Test is Fuzz_Test, UniswapV4Fixture {
             maxAmount0,
             maxAmount1
         );
+    }
+
+    function setPositionWithHooks(address hooks, uint96 tokenId, int24 tickLower, int24 tickUpper, uint128 liquidity)
+        internal
+    {
+        // Stages a position with liquidity in a pool of two allowed tokens with the given hooks.
+        PoolKey memory poolKey = stablePoolKey;
+        poolKey.hooks = IHooks(hooks);
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, type(uint128).max));
+        bytes32 positionKey =
+            keccak256(abi.encodePacked(address(positionManagerV4), tickLower, tickUpper, bytes32(uint256(tokenId))));
+        poolManager.setPositionLiquidity(poolKey.toId(), positionKey, liquidity);
+        positionManagerV4.setPosition(users.owner, poolKey, tickLower, tickUpper, tokenId);
+    }
+
+    function mintAndBurnPosition(int24 tickLower, int24 tickUpper, uint256 liquidity)
+        internal
+        returns (uint256 tokenId)
+    {
+        // Mints a position with liquidity in a pool of two allowed tokens and burns it.
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = bound(liquidity, 1, poolManager.getTickSpacingToMaxLiquidityPerTick(1));
+        tokenId = mintPositionV4(
+            stablePoolKey,
+            tickLower,
+            tickUpper,
+            liquidity,
+            type(uint128).max,
+            type(uint128).max,
+            users.liquidityProvider
+        );
+        burnPosition(tokenId);
+    }
+
+    function burnPosition(uint256 tokenId) internal {
+        // Burns a position of the liquidity provider in the pool of two allowed tokens.
+        Plan memory planner = addAction(initPlan(), Actions.BURN_POSITION, abi.encode(tokenId, 0, 0, ""));
+        vm.prank(users.liquidityProvider);
+        positionManagerV4.modifyLiquidities(finalizeModifyLiquidityWithClose(planner, stablePoolKey), block.timestamp);
     }
 
     function givenValidPosition(

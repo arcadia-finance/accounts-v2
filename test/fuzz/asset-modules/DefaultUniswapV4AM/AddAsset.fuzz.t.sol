@@ -34,6 +34,25 @@ contract AddAsset_DefaultUniswapV4AM_Fuzz_Test is DefaultUniswapV4AM_Fuzz_Test {
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_addAsset_UnknownId(uint96 tokenId) public {
+        // Given: No position is minted.
+
+        // When: The position is added to the asset module.
+        // Then: It reverts.
+        vm.expectRevert(DefaultUniswapV4AM.ZeroLiquidity.selector);
+        uniswapV4AM.addAsset(tokenId);
+    }
+
+    function testFuzz_Revert_addAsset_BurnedId(int24 tickLower, int24 tickUpper, uint256 liquidity) public {
+        // Given: A position that is burned.
+        uint256 tokenId = mintAndBurnPosition(tickLower, tickUpper, liquidity);
+
+        // When: The position is added to the asset module.
+        // Then: It reverts.
+        vm.expectRevert(DefaultUniswapV4AM.ZeroLiquidity.selector);
+        uniswapV4AM.addAsset(tokenId);
+    }
+
     function testFuzz_Revert_addAsset_ZeroLiquidity(uint80 tokenId, int24 tickLower, int24 tickUpper) public {
         // Given : Valid ticks
         (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);

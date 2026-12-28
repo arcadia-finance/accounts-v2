@@ -44,6 +44,22 @@ contract SetRiskParametersOfPrimaryAsset_RegistryL2_Fuzz_Test is RegistryL2_Fuzz
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_setRiskParametersOfPrimaryAsset_UnknownAsset(
+        address asset,
+        uint256 assetId,
+        uint112 maxExposure,
+        uint16 collateralFactor,
+        uint16 liquidationFactor
+    ) public {
+        vm.assume(!registry.inRegistry(asset));
+
+        vm.prank(users.riskManager);
+        vm.expectRevert(bytes(""));
+        registry.setRiskParametersOfPrimaryAsset(
+            address(creditorUsd), asset, assetId, maxExposure, collateralFactor, liquidationFactor
+        );
+    }
+
     function testFuzz_Revert_setRiskParametersOfPrimaryAsset_CollFactorExceedsLiqFactor(
         address asset,
         uint96 assetId,

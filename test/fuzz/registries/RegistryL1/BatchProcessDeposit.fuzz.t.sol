@@ -79,6 +79,72 @@ contract BatchProcessDeposit_RegistryL1_Fuzz_Test is RegistryL1_Fuzz_Test {
         registry_.batchProcessDeposit(creditor, assetAddresses, assetIds, assetAmounts);
     }
 
+    function testFuzz_Revert_batchProcessDeposit_DepositPaused(
+        address creditor,
+        address asset,
+        uint256 assetId,
+        uint256 amount
+    ) public {
+        // Given: Only deposits are paused.
+        vm.warp(35 days);
+        vm.prank(users.guardian);
+        registry_.pause();
+        vm.prank(users.owner);
+        registry_.unpause(false, true);
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = asset;
+        uint256[] memory assetIds = new uint256[](1);
+        assetIds[0] = assetId;
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = amount;
+
+        // When: An Account processes the deposit.
+        // Then: It reverts.
+        vm.prank(address(account));
+        vm.expectRevert(GuardianErrors.FunctionIsPaused.selector);
+        registry_.batchProcessDeposit(creditor, assetAddresses, assetIds, assetAmounts);
+    }
+
+    function testFuzz_Revert_batchProcessDeposit_MaxRecursionReached_DerivedAsset(
+        address asset,
+        uint96 assetId,
+        uint8 numberOfUnderlyingAssets,
+        uint64 maxRecursiveCalls,
+        uint112 amount
+    ) public {
+        // Given: A derived asset with "numberOfUnderlyingAssets" underlying assets.
+        vm.assume(asset != address(mockERC20.token1));
+        numberOfUnderlyingAssets = uint8(bound(numberOfUnderlyingAssets, 1, type(uint8).max));
+        address[] memory underlyingAssets = new address[](numberOfUnderlyingAssets);
+        for (uint256 i; i < numberOfUnderlyingAssets; ++i) {
+            underlyingAssets[i] = address(mockERC20.token1);
+        }
+        derivedAM.addAsset(asset, assetId, underlyingAssets, new uint256[](numberOfUnderlyingAssets));
+        derivedAM.setUnderlyingAssetsAmounts(new uint256[](numberOfUnderlyingAssets));
+        registry_.setAssetModule(asset, address(derivedAM));
+
+        // And: "maxRecursiveCalls" is not zero and smaller than the calls for the asset and its underlying assets.
+        maxRecursiveCalls = uint64(bound(maxRecursiveCalls, 1, numberOfUnderlyingAssets));
+        vm.startPrank(users.riskManager);
+        registry_.setRiskParametersOfDerivedAM(address(creditorUsd), address(derivedAM), type(uint112).max, 0);
+        registry_.setRiskParameters(address(creditorUsd), 0, maxRecursiveCalls);
+        vm.stopPrank();
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = asset;
+        uint256[] memory assetIds = new uint256[](1);
+        assetIds[0] = assetId;
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = amount;
+
+        // When: An Account processes the deposit.
+        // Then: It reverts.
+        vm.prank(address(account));
+        vm.expectRevert(RegistryErrors.MaxRecursiveCallsReached.selector);
+        registry_.batchProcessDeposit(address(creditorUsd), assetAddresses, assetIds, assetAmounts);
+    }
+
     function testFuzz_Revert_batchProcessDeposit_MaxRecursionReached(uint112 amountToken1, uint112 amountToken2)
         public
     {
@@ -138,6 +204,32 @@ contract BatchProcessDeposit_RegistryL1_Fuzz_Test is RegistryL1_Fuzz_Test {
         vm.expectRevert(RegistryErrors.LengthMismatch.selector);
         registry_.batchProcessDeposit(address(creditorUsd), assetAddresses, assetIds, assetAmounts);
         vm.stopPrank();
+    }
+
+    function testFuzz_Revert_batchProcessDeposit_LengthMismatch_Ids(address creditor, uint8 length, uint8 lengthIds)
+        public
+    {
+        // Given: Only "assetIds" has a different length.
+        vm.assume(length != lengthIds);
+
+        vm.prank(address(account));
+        vm.expectRevert(RegistryErrors.LengthMismatch.selector);
+        registry_.batchProcessDeposit(creditor, new address[](length), new uint256[](lengthIds), new uint256[](length));
+    }
+
+    function testFuzz_Revert_batchProcessDeposit_LengthMismatch_Amounts(
+        address creditor,
+        uint8 length,
+        uint8 lengthAmounts
+    ) public {
+        // Given: Only "amounts" has a different length.
+        vm.assume(length != lengthAmounts);
+
+        vm.prank(address(account));
+        vm.expectRevert(RegistryErrors.LengthMismatch.selector);
+        registry_.batchProcessDeposit(
+            creditor, new address[](length), new uint256[](length), new uint256[](lengthAmounts)
+        );
     }
 
     function testFuzz_Revert_batchProcessDeposit_WithoutCreditor_NonAllowedAsset() public {
@@ -220,6 +312,41 @@ contract BatchProcessDeposit_RegistryL1_Fuzz_Test is RegistryL1_Fuzz_Test {
         vm.expectRevert(bytes(""));
         registry_.batchProcessDeposit(address(creditorUsd), assetAddresses, assetIds, assetAmounts);
         vm.stopPrank();
+    }
+
+    function testFuzz_Success_batchProcessDeposit_EmptyArrays(address creditor) public {
+        // When: "batchProcessDeposit" is called with empty arrays.
+        // Then: No Asset Module is called.
+        vm.expectCall(address(erc20AM), abi.encodeWithSelector(AssetModule.processDirectDeposit.selector), 0);
+        vm.prank(address(account));
+        registry_.batchProcessDeposit(creditor, new address[](0), new uint256[](0), new uint256[](0));
+    }
+
+    function testFuzz_Success_batchProcessDeposit_WithdrawPaused(uint112 amount) public {
+        // Given: "exposure" is strictly smaller than "maxExposure".
+        amount = uint112(bound(amount, 0, type(uint112).max - 1));
+
+        // And: Withdrawals are paused, deposits are not paused.
+        vm.warp(35 days);
+        vm.prank(users.guardian);
+        registry_.pause();
+        vm.prank(users.owner);
+        registry_.unpause(true, false);
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = address(mockERC20.token1);
+
+        uint256[] memory assetIds = new uint256[](1);
+
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = amount;
+
+        vm.prank(address(account));
+        registry_.batchProcessDeposit(address(creditorUsd), assetAddresses, assetIds, assetAmounts);
+
+        bytes32 assetKey = bytes32(abi.encodePacked(uint96(0), address(mockERC20.token1)));
+        (uint112 exposure,,,) = erc20AM.riskParams(address(creditorUsd), assetKey);
+        assertEq(exposure, amount);
     }
 
     function testFuzz_Success_batchProcessDeposit_WithoutCreditor_ZeroAmounts(uint8 erc721Id) public {
@@ -363,6 +490,45 @@ contract BatchProcessDeposit_RegistryL1_Fuzz_Test is RegistryL1_Fuzz_Test {
 
         assertEq(exposureToken1, amountToken1);
         assertEq(exposureToken2, amountToken2);
+    }
+
+    function testFuzz_Success_batchProcessDeposit_WithCreditor_EqualToMaxRecursiveCalls(
+        address asset,
+        uint96 assetId,
+        uint8 numberOfUnderlyingAssets,
+        uint112 amount
+    ) public {
+        // Given: A derived asset with "numberOfUnderlyingAssets" underlying assets.
+        vm.assume(asset != address(mockERC20.token1));
+        address[] memory underlyingAssets = new address[](numberOfUnderlyingAssets);
+        for (uint256 i; i < numberOfUnderlyingAssets; ++i) {
+            underlyingAssets[i] = address(mockERC20.token1);
+        }
+        derivedAM.addAsset(asset, assetId, underlyingAssets, new uint256[](numberOfUnderlyingAssets));
+        derivedAM.setUnderlyingAssetsAmounts(new uint256[](numberOfUnderlyingAssets));
+        registry_.setAssetModule(asset, address(derivedAM));
+
+        // And: "maxRecursiveCalls" is equal to the calls for the asset and its underlying assets.
+        vm.startPrank(users.riskManager);
+        registry_.setRiskParametersOfDerivedAM(address(creditorUsd), address(derivedAM), type(uint112).max, 0);
+        registry_.setRiskParameters(address(creditorUsd), 0, uint64(numberOfUnderlyingAssets) + 1);
+        vm.stopPrank();
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = asset;
+
+        uint256[] memory assetIds = new uint256[](1);
+        assetIds[0] = assetId;
+
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = amount;
+
+        vm.prank(address(account));
+        registry_.batchProcessDeposit(address(creditorUsd), assetAddresses, assetIds, assetAmounts);
+
+        (uint128 exposure,) =
+            derivedAM.getAssetExposureLast(address(creditorUsd), derivedAM.getKeyFromAsset(asset, assetId));
+        assertEq(exposure, amount);
     }
 
     function testFuzz_Success_batchProcessDeposit_directCall(uint112 amountToken2) public {

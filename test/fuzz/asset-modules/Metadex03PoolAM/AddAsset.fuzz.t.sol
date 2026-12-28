@@ -5,11 +5,15 @@
 pragma solidity ^0.8.0;
 
 import { AerodromePoolAM } from "../../../../src/asset-modules/Aerodrome-Finance/AerodromePoolAM.sol";
+import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
 import { IMetadex03V2Pool } from "../../../utils/fixtures/metadex03/interfaces/IMetadex03V2Pool.sol";
 import { Metadex03PoolAM } from "../../../../src/asset-modules/Metadex03/Metadex03PoolAM.sol";
 import { Metadex03PoolAM_Fuzz_Test } from "./_Metadex03PoolAM.fuzz.t.sol";
+import { Metadex03PoolAMExtension } from "../../../utils/extensions/Metadex03PoolAMExtension.sol";
 import { Metadex03PoolMock } from "../../../utils/mocks/Metadex03/Metadex03PoolMock.sol";
+import { RegistryErrors } from "../../../../src/libraries/Errors.sol";
+import { stdError } from "../../../../lib/forge-std/src/StdError.sol";
 import { StdStorage, stdStorage } from "../../../../lib/forge-std/src/Test.sol";
 
 /**
@@ -101,6 +105,56 @@ contract AddAsset_Metadex03PoolAM_Fuzz_Test is Metadex03PoolAM_Fuzz_Test {
         // Then: It reverts.
         vm.prank(users.owner);
         vm.expectRevert(Metadex03PoolAM.InvalidPoolType.selector);
+        metadex03PoolAM.addAsset(address(pool));
+    }
+
+    function testFuzz_Revert_addAsset_StablePool_MoreThan18Decimals(uint8 decimals) public {
+        // Given: A token with more than 18 decimals.
+        // forge-lint: disable-next-item(unsafe-typecast)
+        decimals = uint8(bound(decimals, 19, 77));
+        ERC20Mock token = new ERC20Mock("Token", "TOK", decimals);
+
+        // And: The token is allowed by another asset module.
+        address assetModule = makeAddr("assetModule");
+        registry.setAssetModule(address(token), assetModule);
+        vm.mockCall(assetModule, abi.encodeCall(AssetModule.isAllowed, (address(token), 0)), abi.encode(true));
+
+        // And: A stable pool of that token.
+        IMetadex03V2Pool pool = createPoolMetadex03(address(token), address(mockERC20.token1), true);
+
+        // When: The pool is added to the AM.
+        // Then: It reverts, the unit correction of the token underflows.
+        vm.prank(users.owner);
+        vm.expectRevert(stdError.arithmeticError);
+        metadex03PoolAM.addAsset(address(pool));
+    }
+
+    function testFuzz_Revert_addAsset_AssetModuleNotInRegistry(address owner_, bool stable) public {
+        // Given: An asset module that is not added to the Registry.
+        Metadex03PoolAMExtension assetModule = new Metadex03PoolAMExtension(
+            owner_, address(registry), address(stablePoolFactory), address(volatilePoolFactory)
+        );
+
+        // And: A pool of two allowed tokens.
+        IMetadex03V2Pool pool = createPoolMetadex03(address(mockERC20.token1), address(mockERC20.token2), stable);
+
+        // When: The pool is added to the AM.
+        // Then: It reverts.
+        vm.prank(owner_);
+        vm.expectRevert(RegistryErrors.OnlyAssetModule.selector);
+        assetModule.addAsset(address(pool));
+    }
+
+    function testFuzz_Revert_addAsset_AlreadyAdded(bool stable) public {
+        // Given: A pool of two allowed tokens that is added to the AM.
+        IMetadex03V2Pool pool = createPoolMetadex03(address(mockERC20.token1), address(mockERC20.token2), stable);
+        vm.prank(users.owner);
+        metadex03PoolAM.addAsset(address(pool));
+
+        // When: The pool is added again.
+        // Then: It reverts.
+        vm.prank(users.owner);
+        vm.expectRevert(RegistryErrors.AssetAlreadyInRegistry.selector);
         metadex03PoolAM.addAsset(address(pool));
     }
 

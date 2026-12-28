@@ -5,6 +5,7 @@
 pragma solidity ^0.8.0;
 
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
+import { ILeafVoter } from "../../../utils/fixtures/metadex03/interfaces/ILeafVoter.sol";
 import { StakedMetadex03AM } from "../../../../src/asset-modules/Metadex03/StakedMetadex03AM.sol";
 import { StakedMetadex03AM_Fuzz_Test, StakingAM } from "./_StakedMetadex03AM.fuzz.t.sol";
 
@@ -51,6 +52,52 @@ contract ClaimDeferredRewards_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_F
         // Then: It reverts.
         vm.prank(sender);
         vm.expectRevert(StakedMetadex03AM.PositionNotBurned.selector);
+        stakedMetadex03AM.claimDeferredRewards(address(metadex03Gauge), positionId);
+    }
+
+    function testFuzz_Revert_claimDeferredRewards_ChainPaused(uint128 amount, uint256 emissions, address sender)
+        public
+    {
+        // Given: A position with earned emissions, above what the gauge floors away.
+        amount = uint128(bound(amount, 1, type(uint128).max));
+        emissions = bound(emissions, uint256(amount) / PRECISION + GAUGE_ROUNDING_WEI, type(uint128).max);
+        uint256 positionId = _initPositionWithEarned(amount, emissions);
+
+        // And: The chain is paused.
+        setChainStatus(ILeafVoter.ChainStatus.Paused);
+
+        // And: The position is burned, which defers its emissions.
+        vm.prank(users.accountOwner);
+        stakedMetadex03AM.burn(positionId);
+        assertGt(metadex03Gauge.deferredEmissions(stakedMetadex03AM.getStaker(positionId)), 0);
+
+        // When: The sender claims the deferred emissions of the position.
+        // Then: It reverts.
+        vm.prank(sender);
+        vm.expectRevert(ILeafVoter.ChainNotActiveOrSunset.selector);
+        stakedMetadex03AM.claimDeferredRewards(address(metadex03Gauge), positionId);
+    }
+
+    function testFuzz_Revert_claimDeferredRewards_ChainSuspended(uint128 amount, uint256 emissions, address sender)
+        public
+    {
+        // Given: A position with earned emissions, above what the gauge floors away.
+        amount = uint128(bound(amount, 1, type(uint128).max));
+        emissions = bound(emissions, uint256(amount) / PRECISION + GAUGE_ROUNDING_WEI, type(uint128).max);
+        uint256 positionId = _initPositionWithEarned(amount, emissions);
+
+        // And: The chain is suspended.
+        setChainStatus(ILeafVoter.ChainStatus.Suspended);
+
+        // And: The position is burned, which defers its emissions.
+        vm.prank(users.accountOwner);
+        stakedMetadex03AM.burn(positionId);
+        assertGt(metadex03Gauge.deferredEmissions(stakedMetadex03AM.getStaker(positionId)), 0);
+
+        // When: The sender claims the deferred emissions of the position.
+        // Then: It reverts.
+        vm.prank(sender);
+        vm.expectRevert(ILeafVoter.ChainNotActiveOrSunset.selector);
         stakedMetadex03AM.claimDeferredRewards(address(metadex03Gauge), positionId);
     }
 

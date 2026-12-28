@@ -166,4 +166,43 @@ contract ProcessIndirectDeposit_AbstractDerivedAM_Fuzz_Test is AbstractDerivedAM
         uint256 usdExposureUpperAssetToAssetExpected = usdValue * exposureUpperAssetToAsset / exposureAsset;
         assertEq(usdExposureUpperAssetToAsset, usdExposureUpperAssetToAssetExpected);
     }
+
+    function testFuzz_Success_processIndirectDeposit_TwoUnderlyingAssets(
+        address creditor,
+        address asset,
+        uint256 assetId,
+        address[2] memory underlyingAssets,
+        uint256[2] memory amounts,
+        uint256[2] memory ratesInUsd,
+        uint256 exposureAsset
+    ) public {
+        // Given: Two distinct underlying assets.
+        vm.assume(underlyingAssets[0] != underlyingAssets[1]);
+
+        // And: The USD value of both underlying assets together is below its maximum.
+        for (uint256 i; i < 2; ++i) {
+            amounts[i] = bound(amounts[i], 1, type(uint64).max);
+            ratesInUsd[i] = bound(ratesInUsd[i], 0, uint256((type(uint112).max - 1) / 2) / amounts[i]);
+        }
+
+        // And: State is persisted.
+        assetId = bound(assetId, 0, type(uint96).max);
+        setTwoUnderlyingAssets(creditor, asset, assetId, underlyingAssets, amounts, ratesInUsd);
+
+        // When: "Registry" calls "processIndirectDeposit".
+        exposureAsset = bound(exposureAsset, 1, type(uint112).max);
+        vm.prank(address(registry));
+        (uint256 recursiveCalls, uint256 usdExposureUpperAssetToAsset) =
+            derivedAM.processIndirectDeposit(creditor, asset, assetId, exposureAsset, int256(exposureAsset));
+
+        // Then: Each underlying asset adds one call.
+        assertEq(recursiveCalls, 3);
+
+        // And: The USD exposure is the sum over both underlying assets.
+        uint256 usdExposureExpected = amounts[0] * ratesInUsd[0] + amounts[1] * ratesInUsd[1];
+        assertEq(usdExposureUpperAssetToAsset, usdExposureExpected);
+        (, uint256 lastUsdExposureAsset) =
+            derivedAM.getAssetExposureLast(creditor, derivedAM.getKeyFromAsset(asset, assetId));
+        assertEq(lastUsdExposureAsset, usdExposureExpected);
+    }
 }

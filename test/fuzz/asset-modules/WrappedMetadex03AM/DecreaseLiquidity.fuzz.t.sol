@@ -13,6 +13,7 @@ import { WrappedMetadex03AM_Fuzz_Test } from "./_WrappedMetadex03AM.fuzz.t.sol";
 /**
  * @notice Fuzz tests for the function "decreaseLiquidity" of contract "WrappedMetadex03AM".
  */
+// forge-lint: disable-next-item(unsafe-typecast)
 contract DecreaseLiquidity_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fuzz_Test {
     using FixedPointMathLib for uint256;
 
@@ -99,6 +100,40 @@ contract DecreaseLiquidity_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fu
         vm.stopPrank();
     }
 
+    function testFuzz_Success_decreaseLiquidity_NoFeesOwedForToken(
+        uint256 reserve,
+        uint128 amountWrapped,
+        uint128 amount,
+        uint256 fee,
+        bool token0Owed
+    ) public {
+        // Given: A position that is only owed fees of one token.
+        uint256 positionId;
+        (positionId, amountWrapped,,) = stageWrappedPosition(reserve, amountWrapped, 0, 0);
+        fee = bound(fee, 0, uint256(type(uint128).max) * amountWrapped / 1e18);
+        fee = bound(fee, 0, type(uint128).max);
+        _accrueFees(metadex03Pool, token0Owed ? fee : 0, token0Owed ? 0 : fee);
+        (address tokenOwed, address tokenNotOwed) = token0Owed
+            ? (metadex03Pool.token0(), metadex03Pool.token1())
+            : (metadex03Pool.token1(), metadex03Pool.token0());
+
+        // And: At most the wrapped amount is withdrawn.
+        amount = uint128(bound(amount, 1, amountWrapped));
+
+        // When: The owner decreases the liquidity of the position.
+        // Then: There is no transfer of the token without fees.
+        vm.expectCall(tokenNotOwed, abi.encodeWithSelector(ERC20.transfer.selector), 0);
+        vm.prank(users.accountOwner);
+        (uint256 fee0Position, uint256 fee1Position) = wrappedMetadex03AM.decreaseLiquidity(positionId, amount);
+
+        // And: Only the fees of the other token are paid.
+        uint256 feeOwed = fee.mulDivDown(1e18, amountWrapped).mulDivDown(amountWrapped, 1e18);
+        assertEq(fee0Position, token0Owed ? feeOwed : 0);
+        assertEq(fee1Position, token0Owed ? 0 : feeOwed);
+        assertEq(ERC20(tokenOwed).balanceOf(users.accountOwner), feeOwed);
+        assertEq(ERC20(tokenNotOwed).balanceOf(users.accountOwner), 0);
+    }
+
     function testFuzz_Success_decreaseLiquidity_PartialWithdraw(
         bool stable,
         address owner,
@@ -113,6 +148,7 @@ contract DecreaseLiquidity_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fu
         metadex03Pool = createPoolMetadex03(address(asset0), address(asset1), stable);
         vm.assume(owner != address(metadex03Pool));
         vm.assume(owner != metadex03Pool.poolFees());
+        vm.assume(owner.code.length == 0);
         (poolState, positionState, fee0, fee1) = givenValidAMState(poolState, positionState, fee0, fee1);
 
         // And: The position keeps a non-zero balance after the withdrawal.
@@ -209,6 +245,7 @@ contract DecreaseLiquidity_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fu
         metadex03Pool = createPoolMetadex03(address(asset0), address(asset1), stable);
         vm.assume(owner != address(metadex03Pool));
         vm.assume(owner != metadex03Pool.poolFees());
+        vm.assume(owner.code.length == 0);
         (poolState, positionState, fee0, fee1) = givenValidAMState(poolState, positionState, fee0, fee1);
 
         // And: That state is persisted and the pool holds claimable fees.

@@ -58,7 +58,7 @@ abstract contract Creditor is ICreditor {
     /**
      * @notice Sets a new Risk Manager. A Risk Manager can:
      * - Set risk parameters for collateral assets, including: max exposures, collateral factors and liquidation factors.
-     * - Set minimum usd values for assets in order to be taken into account, to prevent dust attacks.
+     * - Set the usd value that is subtracted from the value of each asset, to prevent dust attacks.
      * @param riskManager_ The address of the new Risk Manager.
      */
     function _setRiskManager(address riskManager_) internal {

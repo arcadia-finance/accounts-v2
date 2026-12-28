@@ -28,8 +28,8 @@ contract SetRiskParametersOfDerivedAM_UniswapV4HooksRegistry_Fuzz_Test is Uniswa
         UniswapV4HooksRegistry_Fuzz_Test.setUp();
 
         vm.startPrank(users.owner);
-        derivedAM = new DerivedAMMock(users.owner, address(registry), 0);
-        registry.addAssetModule(address(derivedAM));
+        derivedAM = new DerivedAMMock(users.owner, address(v4HooksRegistry), 0);
+        v4HooksRegistry.addAssetModule(address(derivedAM));
         vm.stopPrank();
     }
 
@@ -45,7 +45,7 @@ contract SetRiskParametersOfDerivedAM_UniswapV4HooksRegistry_Fuzz_Test is Uniswa
 
         vm.startPrank(unprivilegedAddress_);
         vm.expectRevert(RegistryErrors.Unauthorized.selector);
-        registry.setRiskParametersOfDerivedAM(
+        v4HooksRegistry.setRiskParametersOfDerivedAM(
             address(creditorUsd), address(derivedAM), maxUsdExposureProtocol, riskFactor
         );
         vm.stopPrank();
@@ -56,7 +56,7 @@ contract SetRiskParametersOfDerivedAM_UniswapV4HooksRegistry_Fuzz_Test is Uniswa
         riskFactor = uint16(bound(riskFactor, 0, AssetValuationLib.ONE_4));
 
         vm.prank(users.riskManager);
-        registry.setRiskParametersOfDerivedAM(
+        v4HooksRegistry.setRiskParametersOfDerivedAM(
             address(creditorUsd), address(derivedAM), maxUsdExposureProtocol, riskFactor
         );
 

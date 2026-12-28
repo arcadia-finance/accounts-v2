@@ -102,6 +102,7 @@ contract DecreaseLiquidity_AbstractStakingAM_Fuzz_Test is AbstractStakingAM_Fuzz
         // Given : Add an Asset + reward token pair
         (address asset) = addAsset(assetDecimals);
         vm.assume(account_ != asset);
+        vm.assume(account_.code.length == 0);
 
         // Given : Valid state
         (assetState, positionState) =
@@ -181,6 +182,7 @@ contract DecreaseLiquidity_AbstractStakingAM_Fuzz_Test is AbstractStakingAM_Fuzz
             // Given : Add an Asset + reward token pair
             asset = addAsset(assetDecimals);
             vm.assume(account_ != asset);
+            vm.assume(account_.code.length == 0);
 
             // Given : Valid state
             (assetState, positionState) =
@@ -261,6 +263,7 @@ contract DecreaseLiquidity_AbstractStakingAM_Fuzz_Test is AbstractStakingAM_Fuzz
         // Given : Add an Asset + reward token pair
         (address asset) = addAsset(assetDecimals);
         vm.assume(account_ != asset);
+        vm.assume(account_.code.length == 0);
 
         // Given : Valid state
         (assetState, positionState) =
@@ -339,6 +342,7 @@ contract DecreaseLiquidity_AbstractStakingAM_Fuzz_Test is AbstractStakingAM_Fuzz
             // Given : Add an Asset + reward token pair
             asset = addAsset(assetDecimals);
             vm.assume(account_ != asset);
+            vm.assume(account_.code.length == 0);
 
             // Given : Valid state
             (assetState, positionState) =

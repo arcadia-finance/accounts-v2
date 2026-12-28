@@ -8,6 +8,7 @@ import { AccountErrors } from "../../../../src/libraries/Errors.sol";
 import { AccountsGuard } from "../../../../src/accounts/helpers/AccountsGuard.sol";
 import { AccountV4 } from "../../../../src/accounts/AccountV4.sol";
 import { AccountV4_Fuzz_Test } from "./_AccountV4.fuzz.t.sol";
+import { stdError } from "../../../../lib/forge-std/src/StdError.sol";
 
 /**
  * @notice Fuzz tests for the function "deposit" of contract "AccountV4".
@@ -39,6 +40,23 @@ contract Deposit_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test {
         // Then : It should revert
         vm.prank(nonOwner);
         vm.expectRevert(AccountErrors.OnlyOwner.selector);
+        accountSpot.deposit(assetAddresses, assetIds, assetAmounts, assetTypes);
+    }
+
+    function testFuzz_Revert_deposit_Paused(
+        address[] calldata assetAddresses,
+        uint256[] calldata assetIds,
+        uint256[] calldata assetAmounts,
+        uint256[] calldata assetTypes
+    ) public {
+        // Given: The Accounts Guard is paused.
+        vm.prank(users.owner);
+        accountsGuard.setPauseFlag(true);
+
+        // When: accountOwner calls "deposit" on the Account.
+        // Then: It reverts.
+        vm.prank(users.accountOwner);
+        vm.expectRevert(AccountsGuard.Paused.selector);
         accountSpot.deposit(assetAddresses, assetIds, assetAmounts, assetTypes);
     }
 
@@ -80,6 +98,45 @@ contract Deposit_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test {
         vm.expectRevert(AccountErrors.UnknownAssetType.selector);
         accountSpot.deposit(assetAddresses, assetIds, assetAmounts, assetTypes);
         vm.stopPrank();
+    }
+
+    function testFuzz_Revert_deposit_ArraysTooShort(uint8 erc721Id, uint256 shortArray, uint256[3] memory lengths)
+        public
+    {
+        // Given: accountOwner has an ERC20, an ERC721 and an ERC1155.
+        mintDepositAssets(1, erc721Id, 1, users.accountOwner);
+        vm.startPrank(users.accountOwner);
+        mockERC20.token1.approve(address(accountSpot), type(uint256).max);
+        mockERC721.nft1.setApprovalForAll(address(accountSpot), true);
+        mockERC1155.sft1.setApprovalForAll(address(accountSpot), true);
+        vm.stopPrank();
+        address[] memory assetAddresses = new address[](3);
+        assetAddresses[0] = address(mockERC20.token1);
+        assetAddresses[1] = address(mockERC721.nft1);
+        assetAddresses[2] = address(mockERC1155.sft1);
+
+        // And: Fewer asset ids, asset amounts or asset types than assets.
+        shortArray = bound(shortArray, 0, 2);
+        for (uint256 i; i < 3; ++i) {
+            lengths[i] = bound(lengths[i], 0, i == shortArray ? 2 : 3);
+        }
+        uint256[] memory assetIds = new uint256[](lengths[0]);
+        if (lengths[0] > 1) assetIds[1] = erc721Id;
+        if (lengths[0] > 2) assetIds[2] = 1;
+        uint256[] memory assetAmounts = new uint256[](lengths[1]);
+        for (uint256 i; i < lengths[1]; ++i) {
+            assetAmounts[i] = 1;
+        }
+        uint256[] memory assetTypes = new uint256[](lengths[2]);
+        for (uint256 i; i < lengths[2]; ++i) {
+            assetTypes[i] = i + 1;
+        }
+
+        // When: accountOwner calls "deposit" on the Account.
+        // Then: It reverts.
+        vm.prank(users.accountOwner);
+        vm.expectRevert(stdError.indexOOBError);
+        accountSpot.deposit(assetAddresses, assetIds, assetAmounts, assetTypes);
     }
 
     function testFuzz_Success_deposit(uint112 erc20Amount, uint8 erc721Id, uint112 erc1155Amount) public {
@@ -140,5 +197,35 @@ contract Deposit_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test {
 
         // Then : It should return the correct balance.
         assertEq(address(accountSpot).balance, amount);
+    }
+
+    function testFuzz_Success_deposit_ZeroAmounts(
+        uint112 erc20Amount,
+        uint8 erc721Id,
+        uint112 erc1155Amount,
+        uint256[4] memory assetTypes
+    ) public {
+        // Given: accountOwner has an ERC20, an ERC721 and an ERC1155.
+        mintDepositAssets(erc20Amount, erc721Id, erc1155Amount, users.accountOwner);
+        address[] memory assetAddresses = new address[](4);
+        assetAddresses[0] = address(mockERC20.token1);
+        assetAddresses[1] = address(mockERC721.nft1);
+        assetAddresses[2] = address(mockERC1155.sft1);
+        uint256[] memory assetIds = new uint256[](4);
+        assetIds[1] = erc721Id;
+        assetIds[2] = 1;
+        uint256[] memory assetTypes_ = new uint256[](4);
+        for (uint256 i; i < 4; ++i) {
+            assetTypes_[i] = assetTypes[i];
+        }
+
+        // When: accountOwner deposits zero amounts.
+        vm.prank(users.accountOwner);
+        accountSpot.deposit(assetAddresses, assetIds, new uint256[](4), assetTypes_);
+
+        // Then: No assets are transferred.
+        assertEq(mockERC20.token1.balanceOf(users.accountOwner), erc20Amount);
+        assertEq(mockERC721.nft1.ownerOf(erc721Id), users.accountOwner);
+        assertEq(mockERC1155.sft1.balanceOf(users.accountOwner, 1), erc1155Amount);
     }
 }
