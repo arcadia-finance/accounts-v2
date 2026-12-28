@@ -6,12 +6,14 @@ pragma solidity ^0.8.0;
 
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { FixedPointMathLib } from "../../../../lib/solmate/src/utils/FixedPointMathLib.sol";
+import { stdError } from "../../../../lib/forge-std/src/StdError.sol";
 import { WrappedAerodromeAM } from "../../../../src/asset-modules/Aerodrome-Finance/WrappedAerodromeAM.sol";
 import { WrappedMetadex03AM_Fuzz_Test } from "./_WrappedMetadex03AM.fuzz.t.sol";
 
 /**
  * @notice Fuzz tests for the function "increaseLiquidity" of contract "WrappedMetadex03AM".
  */
+// forge-lint: disable-next-item(unsafe-typecast)
 contract IncreaseLiquidity_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fuzz_Test {
     using FixedPointMathLib for uint256;
 
@@ -56,6 +58,64 @@ contract IncreaseLiquidity_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fu
         // Then: It reverts.
         vm.startPrank(randomAddress);
         vm.expectRevert(WrappedAerodromeAM.NotOwner.selector);
+        wrappedMetadex03AM.increaseLiquidity(positionId, amount);
+        vm.stopPrank();
+    }
+
+    function testFuzz_Revert_increaseLiquidity_TransferFails(
+        uint256 reserve,
+        uint128 amountWrapped,
+        uint128 amount,
+        uint256 balance,
+        uint256 allowance,
+        bool approved
+    ) public {
+        // Given: A position that wraps liquidity of a pool.
+        (uint256 positionId,,,) = stageWrappedPosition(reserve, amountWrapped, 0, 0);
+
+        // And: The balance or the allowance of the owner is below the amount.
+        amount = uint128(bound(amount, 1, type(uint128).max));
+        balance = approved ? bound(balance, 0, amount - 1) : amount;
+        allowance = approved ? amount : bound(allowance, 0, amount - 1);
+        deal(address(metadex03Pool), users.accountOwner, balance, true);
+
+        // When: The owner increases the liquidity of the position.
+        // Then: It reverts.
+        vm.startPrank(users.accountOwner);
+        metadex03Pool.approve(address(wrappedMetadex03AM), allowance);
+        vm.expectRevert("TRANSFER_FROM_FAILED");
+        wrappedMetadex03AM.increaseLiquidity(positionId, amount);
+        vm.stopPrank();
+    }
+
+    function testFuzz_Revert_increaseLiquidity_TotalWrappedOverflows(
+        bool stable,
+        address owner,
+        uint96 positionId,
+        uint256 fee0,
+        uint256 fee1,
+        WrappedAerodromeAM.PositionState memory positionState,
+        WrappedAerodromeAM.PoolState memory poolState,
+        uint128 amount
+    ) public {
+        // Given: A pool with a valid wrapped state.
+        metadex03Pool = createPoolMetadex03(address(asset0), address(asset1), stable);
+        (poolState, positionState, fee0, fee1) = givenValidAMState(poolState, positionState, fee0, fee1);
+        setAMState(metadex03Pool, positionId, poolState, positionState);
+        _accrueFees(metadex03Pool, fee0, fee1);
+
+        // And: The owner holds more liquidity than fits next to the wrapped total.
+        vm.assume(owner != address(0));
+        vm.assume(owner != address(wrappedMetadex03AM));
+        wrappedMetadex03AM.setOwnerOf(owner, positionId);
+        amount = uint128(bound(amount, type(uint128).max - poolState.totalWrapped + 1, type(uint128).max));
+        deal(address(metadex03Pool), owner, amount, true);
+
+        // When: The owner increases the liquidity of the position.
+        // Then: It reverts.
+        vm.startPrank(owner);
+        metadex03Pool.approve(address(wrappedMetadex03AM), amount);
+        vm.expectRevert(stdError.arithmeticError);
         wrappedMetadex03AM.increaseLiquidity(positionId, amount);
         vm.stopPrank();
     }

@@ -52,6 +52,34 @@ contract AddAsset_Metadex03CLAM_Fuzz_Test is Metadex03CLAM_Fuzz_Test {
         metadex03CLAM.addAsset(tokenId);
     }
 
+    function testFuzz_Revert_addAsset_UnknownId(uint96 tokenId) public {
+        // Given: No position is minted.
+        deployMetadex03CLAM(address(metadex03PositionManager));
+
+        // When: The position is added to the asset module.
+        // Then: It reverts in the position manager.
+        vm.expectRevert(bytes("ID"));
+        metadex03CLAM.addAsset(tokenId);
+    }
+
+    function testFuzz_Revert_addAsset_BurnedId(uint128 liquidity, int24 tickLower, int24 tickUpper) public {
+        // Given: A position with liquidity.
+        deployMetadex03CLAM(address(metadex03PositionManager));
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, poolStable1Stable2.maxLiquidityPerTick()));
+        (uint256 tokenId,,) = addLiquidityMetadex03CL(
+            poolStable1Stable2, liquidity, users.liquidityProvider, tickLower, tickUpper, false
+        );
+
+        // And: The position is burned.
+        burnPosition(tokenId);
+
+        // When: The position is added to the asset module.
+        // Then: It reverts in the position manager.
+        vm.expectRevert(bytes("ID"));
+        metadex03CLAM.addAsset(tokenId);
+    }
+
     function testFuzz_Revert_addAsset_ZeroLiquidity(
         uint96 tokenId,
         NonfungiblePositionManagerMock.Position memory position

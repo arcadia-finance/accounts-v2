@@ -22,6 +22,24 @@ contract GetAndUpdateExposureAsset_AbstractDerivedAM_Fuzz_Test is AbstractDerive
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+    function testFuzz_Revert_getAndUpdateExposureAsset_Overflow(
+        DerivedAMAssetState memory assetState,
+        uint256 deltaAsset
+    ) public {
+        // Given: "exposureAsset" is bigger than type(uint112).max (test-case).
+        deltaAsset =
+            bound(deltaAsset, uint256(type(uint112).max) - assetState.exposureAssetLast + 1, uint256(type(int256).max));
+
+        // And: "assetState" is persisted.
+        setDerivedAMAssetState(assetState);
+
+        // When: "getAndUpdateExposureAsset" is called.
+        // Then: The transaction reverts in the safecast.
+        bytes32 assetKey = derivedAM.getKeyFromAsset(assetState.asset, assetState.assetId);
+        vm.expectRevert(bytes(""));
+        derivedAM.getAndUpdateExposureAsset(assetState.creditor, assetKey, int256(deltaAsset));
+    }
+
     function testFuzz_Success_getAndUpdateExposureAsset_PositiveDelta(
         DerivedAMAssetState memory assetState,
         uint256 deltaAsset

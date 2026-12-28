@@ -25,6 +25,29 @@ contract CalculateValueAndRiskFactors_Metadex03PoolAM_Fuzz_Test is Metadex03Pool
                               TESTS
     /////////////////////////////////////////////////////////////// */
 
+    function testFuzz_Revert_calculateValueAndRiskFactors_ValueOverflows(
+        uint256[2] memory assetRates,
+        address creditor,
+        uint256[2] memory underlyingAssetsAmounts,
+        uint256 index
+    ) public {
+        // Given: The usd value of one underlying asset overflows, before it is divided by 1e18.
+        index = bound(index, 0, 1);
+        assetRates[index] = bound(assetRates[index], 2, type(uint256).max);
+        underlyingAssetsAmounts[index] =
+            bound(underlyingAssetsAmounts[index], type(uint256).max / assetRates[index] + 1, type(uint256).max);
+        AssetValueAndRiskFactors[] memory rateUnderlyingAssetsToUsd = new AssetValueAndRiskFactors[](2);
+        rateUnderlyingAssetsToUsd[0].assetValue = assetRates[0];
+        rateUnderlyingAssetsToUsd[1].assetValue = assetRates[1];
+
+        // When: The value and risk factors are calculated.
+        // Then: It reverts.
+        vm.expectRevert(bytes(""));
+        metadex03PoolAM.calculateValueAndRiskFactors(
+            creditor, Utils.castArrayStaticToDynamic(underlyingAssetsAmounts), rateUnderlyingAssetsToUsd
+        );
+    }
+
     function testFuzz_Success_calculateValueAndRiskFactors(
         uint256[2] memory assetRates,
         uint16[2] memory collateralFactors,

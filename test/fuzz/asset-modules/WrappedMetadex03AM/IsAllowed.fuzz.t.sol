@@ -22,9 +22,16 @@ contract IsAllowed_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fuzz_Test 
                               TESTS
     /////////////////////////////////////////////////////////////// */
 
-    function testFuzz_Success_isAllowed_False_BadAsset(uint256 positionId, address randomAddress) public view {
+    function testFuzz_Success_isAllowed_False_BadAsset(
+        uint256 positionId,
+        uint256 lastPositionId,
+        address randomAddress
+    ) public {
         // Given: The random address is not the Asset Module.
         vm.assume(randomAddress != address(wrappedMetadex03AM));
+
+        // And: Any number of positions is minted.
+        wrappedMetadex03AM.setIdCounter(lastPositionId);
 
         // When: The isAllowed check runs for the random address.
         bool allowed = wrappedMetadex03AM.isAllowed(randomAddress, positionId);

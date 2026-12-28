@@ -58,6 +58,14 @@ contract Lock_AccountsGuard_Fuzz_Test is AccountsGuard_Fuzz_Test {
         accountMock.lockWitInitialState(account_, pauseCheck);
     }
 
+    function testFuzz_Revert_lock_ReenteredByLocker(bool pauseCheck) public {
+        // Given: Guard is locked by the Account.
+        // When: lock is called again by the same Account.
+        // Then: It should revert.
+        vm.expectRevert(AccountsGuard.Reentered.selector);
+        accountMock.lockWitInitialState(address(accountMock), pauseCheck);
+    }
+
     function testFuzz_Revert_lock_NotAnAccount(address caller, bool pauseCheck) public {
         // Given: Caller is not an Account.
         vm.assume(!factory.isAccount(caller));

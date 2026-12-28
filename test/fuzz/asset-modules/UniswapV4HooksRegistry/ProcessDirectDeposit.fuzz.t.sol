@@ -7,6 +7,7 @@ pragma solidity ^0.8.0;
 import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
 import { DefaultUniswapV4AM } from "../../../../src/asset-modules/UniswapV4/DefaultUniswapV4AM.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
+import { IAssetModule } from "../../../../src/interfaces/IAssetModule.sol";
 import { UniswapV4HooksRegistry_Fuzz_Test } from "./_UniswapV4HooksRegistry.fuzz.t.sol";
 
 /**
@@ -48,6 +49,26 @@ contract ProcessDirectDeposit_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4Hooks
         vm.expectRevert(AssetModule.OnlyRegistry.selector);
         v4HooksRegistry.processDirectDeposit(creditor, address(positionManagerV4), tokenId, 1);
         vm.stopPrank();
+    }
+
+    function testFuzz_Revert_processDirectDeposit_NoAssetModule(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        address hooks,
+        uint8 flags,
+        address creditor,
+        uint256 amount
+    ) public {
+        // Given: A position in a pool whose hooks have a remove flag and no asset module.
+        setPositionWithoutAssetModule(tokenId, tickLower, tickUpper, liquidity, hooks, flags);
+
+        // When: The call is forwarded to the asset module of the position.
+        // Then: It reverts, there is no asset module to forward to.
+        vm.prank(address(registry));
+        vm.expectRevert(bytes(""));
+        v4HooksRegistry.processDirectDeposit(creditor, address(positionManagerV4), tokenId, amount);
     }
 
     function testFuzz_Revert_processDirectDeposit_ZeroLiquidity(
@@ -181,6 +202,38 @@ contract ProcessDirectDeposit_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4Hooks
         vm.expectRevert(AssetModule.ExposureNotInLimits.selector);
         v4HooksRegistry.processDirectDeposit(address(creditorUsd), address(positionManagerV4), tokenId, 1);
         vm.stopPrank();
+    }
+
+    function testFuzz_Success_processDirectDeposit_SpecificV4AM(
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        address hooks,
+        uint8 flags,
+        address creditor,
+        uint96 tokenId,
+        uint256 amount,
+        uint256 expectedRecursiveCalls
+    ) public {
+        // Given: A position in a pool whose hooks have a remove flag and their own asset module.
+        hooks = setPositionWithoutAssetModule(tokenId, tickLower, tickUpper, liquidity, hooks, flags);
+        address assetModule = makeAddr("assetModule");
+        v4HooksRegistry.setHooksToAssetModule(hooks, assetModule);
+
+        // And: The asset module processes the deposit.
+        bytes memory data = abi.encodeCall(
+            IAssetModule.processDirectDeposit, (creditor, address(positionManagerV4), tokenId, amount)
+        );
+        vm.mockCall(assetModule, data, abi.encode(expectedRecursiveCalls));
+
+        // When: The position is deposited.
+        vm.expectCall(assetModule, data);
+        vm.prank(address(registry));
+        uint256 recursiveCalls =
+            v4HooksRegistry.processDirectDeposit(creditor, address(positionManagerV4), tokenId, amount);
+
+        // Then: The recursive calls of the asset module of the hooks are returned.
+        assertEq(recursiveCalls, expectedRecursiveCalls);
     }
 
     function testFuzz_Success_processDirectDeposit_DepositAmountOne(

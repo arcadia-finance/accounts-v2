@@ -62,6 +62,26 @@ contract TransferOwnership_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test {
         accountSpot.transferOwnership(to);
     }
 
+    function testFuzz_Success_transferOwnership_Paused(address to, uint32 lastActionTimestamp, uint32 timePassed)
+        public
+    {
+        // Given: The cool-down period has passed.
+        accountSpot.setLastActionTimestamp(lastActionTimestamp);
+        timePassed = uint32(bound(timePassed, accountSpot.getCoolDownPeriod() + 1, type(uint32).max));
+        vm.warp(uint256(lastActionTimestamp) + timePassed);
+
+        // And: The Accounts Guard is paused.
+        vm.prank(users.owner);
+        accountsGuard.setPauseFlag(true);
+
+        // When: The Factory calls "transferOwnership" on the Account.
+        vm.prank(address(factory));
+        accountSpot.transferOwnership(to);
+
+        // Then: Ownership of the Account is transferred.
+        assertEq(accountSpot.owner(), to);
+    }
+
     function testFuzz_Success_transferOwnership(address to, uint32 lastActionTimestamp, uint32 timePassed) public {
         vm.assume(to != address(0));
 

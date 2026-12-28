@@ -127,6 +127,134 @@ contract GetValuesInNumeraire_RegistryL2_Fuzz_Test is RegistryL2_Fuzz_Test {
         registry.getValuesInNumeraire(numeraire, address(creditorUsd), assetAddresses, assetIds, assetAmounts);
     }
 
+    function testFuzz_Revert_getValuesInNumeraire_NumeraireWithRateZero(uint112 amountToken2) public {
+        // Given: The rate of the numeraire is zero.
+        vm.prank(users.transmitter);
+        mockOracles.token1ToUsd.transmit(0);
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = address(mockERC20.token2);
+
+        uint256[] memory assetIds = new uint256[](1);
+
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = amountToken2;
+
+        vm.expectRevert(bytes(""));
+        registry.getValuesInNumeraire(
+            address(mockERC20.token1), address(creditorUsd), assetAddresses, assetIds, assetAmounts
+        );
+    }
+
+    function testFuzz_Revert_getValuesInNumeraire_OverflowInNumeraire(address asset, uint96 assetId, uint256 assetValue)
+        public
+    {
+        // Given: An asset for which the amount is equal to the value in USD.
+        registry.setAssetModule(asset, address(primaryAM));
+        setPrimaryAMOracle(asset, assetId, 1, 1);
+
+        // And: The value fits in USD but not in the numeraire.
+        assetValue = bound(assetValue, type(uint256).max / 1e18 + 1, type(uint256).max);
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = asset;
+        uint256[] memory assetIds = new uint256[](1);
+        assetIds[0] = assetId;
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = assetValue;
+
+        // When: The value is requested.
+        // Then: It reverts.
+        vm.expectRevert(bytes(""));
+        registry.getValuesInNumeraire(
+            address(mockERC20.token1), address(creditorUsd), assetAddresses, assetIds, assetAmounts
+        );
+    }
+
+    function testFuzz_Success_getValuesInNumeraire_OneAssetBelowMinUsdValue(
+        address asset,
+        uint256 belowMinValue,
+        uint256 aboveMinValue,
+        uint128 minUsdValue
+    ) public {
+        vm.assume(asset != address(mockERC20.token1));
+
+        // Given: Assets for which the amount is equal to the value in USD.
+        registry.setAssetModule(asset, address(primaryAM));
+        setPrimaryAMOracle(asset, 0, 1, 1);
+        setPrimaryAMOracle(asset, 1, 1, 1);
+
+        // And: One asset with a value below "minUsdValue" and one with a value that is not below it.
+        belowMinValue = bound(belowMinValue, 0, type(uint128).max - 1);
+        minUsdValue = uint128(bound(minUsdValue, belowMinValue + 1, type(uint128).max));
+        aboveMinValue = bound(aboveMinValue, minUsdValue, type(uint256).max / 1e18);
+        vm.prank(users.riskManager);
+        registry.setRiskParameters(address(creditorUsd), minUsdValue, 0, type(uint64).max);
+
+        address[] memory assetAddresses = new address[](2);
+        assetAddresses[0] = asset;
+        assetAddresses[1] = asset;
+        uint256[] memory assetIds = new uint256[](2);
+        assetIds[1] = 1;
+        uint256[] memory assetAmounts = new uint256[](2);
+        assetAmounts[0] = belowMinValue;
+        assetAmounts[1] = aboveMinValue;
+
+        AssetValueAndRiskFactors[] memory valuesAndRiskFactors = registry.getValuesInNumeraire(
+            address(mockERC20.token1), address(creditorUsd), assetAddresses, assetIds, assetAmounts
+        );
+
+        assertEq(valuesAndRiskFactors[0].assetValue, 0);
+        assertEq(
+            valuesAndRiskFactors[1].assetValue,
+            convertUsdToNumeraire(
+                Constants.TOKEN_DECIMALS,
+                aboveMinValue - minUsdValue,
+                rates.token1ToUsd,
+                Constants.TOKEN_ORACLE_DECIMALS
+            )
+        );
+    }
+
+    function testFuzz_Success_getValuesInNumeraire_SequencerOracleReverts(
+        address asset,
+        uint96 assetId,
+        uint256 assetValue,
+        uint64 gracePeriod
+    ) public {
+        vm.assume(asset != address(mockERC20.token1));
+
+        // Given: sequencer oracle will revert.
+        sequencerUptimeOracle.setRevertsFlag(true);
+
+        // And: a random gracePeriod.
+        vm.prank(users.riskManager);
+        registry.setRiskParameters(address(creditorUsd), 0, gracePeriod, type(uint64).max);
+
+        // And: An asset for which the amount is equal to the value in USD.
+        registry.setAssetModule(asset, address(primaryAM));
+        setPrimaryAMOracle(asset, assetId, 1, 1);
+        assetValue = bound(assetValue, 0, type(uint256).max / 1e18);
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = asset;
+        uint256[] memory assetIds = new uint256[](1);
+        assetIds[0] = assetId;
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = assetValue;
+
+        AssetValueAndRiskFactors[] memory valuesAndRiskFactors = registry.getValuesInNumeraire(
+            address(mockERC20.token1), address(creditorUsd), assetAddresses, assetIds, assetAmounts
+        );
+
+        assertEq(
+            valuesAndRiskFactors[0].assetValue,
+            convertUsdToNumeraire(
+                Constants.TOKEN_DECIMALS, assetValue, rates.token1ToUsd, Constants.TOKEN_ORACLE_DECIMALS
+            )
+        );
+    }
+
     function testFuzz_Success_getValuesInNumeraire_NumeraireIsUsd(
         uint32 gracePeriod,
         uint32 startedAt,

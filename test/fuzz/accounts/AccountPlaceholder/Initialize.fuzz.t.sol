@@ -47,6 +47,18 @@ contract Initialize_AccountPlaceholder_Fuzz_Test is AccountPlaceholder_Fuzz_Test
         account_.initialize(owner_, registry_, creditor_);
     }
 
+    function testFuzz_Revert_initialize_Paused(address owner_, address registry_, address creditor_) public {
+        // Given: The Accounts Guard is paused.
+        vm.prank(users.owner);
+        accountsGuard.setPauseFlag(true);
+
+        // When: The Factory calls "initialize" on the Account.
+        // Then: It reverts.
+        vm.prank(address(factory));
+        vm.expectRevert(AccountsGuard.Paused.selector);
+        account_.initialize(owner_, registry_, creditor_);
+    }
+
     function testFuzz_Revert_initialize_Reentered(address owner_, address registry_, address creditor_) public {
         // Reentrancy guard is in locked state.
         accountsGuard.setAccount(address(1));

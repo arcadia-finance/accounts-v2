@@ -5,7 +5,7 @@
 pragma solidity ^0.8.0;
 
 import { AccountsGuardExtension } from "../../../utils/extensions/AccountsGuardExtension.sol";
-import { AccountV3 } from "../../../../src/accounts/AccountV3.sol";
+import { AccountV5 } from "../../../../src/accounts/AccountV5.sol";
 import { ArcadiaOracle } from "../../../utils/mocks/oracles/ArcadiaOracle.sol";
 import { BitPackingLib } from "../../../../src/libraries/BitPackingLib.sol";
 import { ChainlinkOMExtension } from "../../../utils/extensions/ChainlinkOMExtension.sol";
@@ -58,9 +58,9 @@ abstract contract RegistryL1_Fuzz_Test is Fuzz_Test {
         floorERC1155AM = new FloorERC1155AMExtension(users.owner, address(registry_));
 
         accountsGuard = new AccountsGuardExtension(users.owner, address(factory));
-        accountV3Logic = new AccountV3(address(factory), address(accountsGuard), address(0));
-        factory.setLatestAccountVersion(2);
-        factory.setNewAccountInfo(address(registry_), address(accountV3Logic), Constants.ROOT, "");
+        accountV5Logic = new AccountV5(address(factory), address(accountsGuard), address(0));
+        factory.setLatestAccountVersion(4);
+        factory.setNewAccountInfo(address(registry_), address(accountV5Logic), Constants.ROOT, "");
 
         // Set the Guardians.
         factory.changeGuardian(users.guardian);
@@ -103,7 +103,7 @@ abstract contract RegistryL1_Fuzz_Test is Fuzz_Test {
         // Deploy an initial Account with all inputs to zero
         vm.prank(users.accountOwner);
         address proxyAddress = factory.createAccount(0, 0, address(0));
-        account = AccountV3(proxyAddress);
+        account = AccountV5(proxyAddress);
 
         // Set Risk Variables.
         vm.startPrank(users.riskManager);

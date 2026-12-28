@@ -71,6 +71,18 @@ contract SetMerklOperators_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, MerklFixt
         setMerklOperators(params);
     }
 
+    function testFuzz_Revert_setMerklOperators_Paused(SetMerklOperatorsParams memory params) public {
+        // Given: The Accounts Guard is paused.
+        vm.prank(users.owner);
+        accountsGuard.setPauseFlag(true);
+
+        // When: accountOwner calls "setMerklOperators" on the Account.
+        // Then: It reverts.
+        vm.prank(users.accountOwner);
+        vm.expectRevert(AccountsGuard.Paused.selector);
+        setMerklOperators(params);
+    }
+
     function testFuzz_Revert_setMerklOperators_Reentered(SetMerklOperatorsParams memory params) public {
         // Given: Reentrancy guard is in locked state.
         accountsGuard.setAccount(address(1));
@@ -82,10 +94,14 @@ contract SetMerklOperators_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, MerklFixt
         setMerklOperators(params);
     }
 
-    function testFuzz_Revert_setMerklOperators_LengthMismatch_OperatorStatuses(TestParams memory testParams) public {
+    function testFuzz_Revert_setMerklOperators_LengthMismatch_OperatorStatuses(
+        TestParams memory testParams,
+        uint8 length
+    ) public {
         // Given: operatorStatuses has a length that is different from operators.
         SetMerklOperatorsParams memory params = getParams(testParams);
-        params.operatorStatuses = new bool[](1);
+        vm.assume(length != params.operators.length);
+        params.operatorStatuses = new bool[](length);
 
         // When: accountOwner calls "setMerklOperators" on the Account.
         // Then: Transaction should revert with AccountErrors.LengthMismatch.selector.
@@ -94,10 +110,13 @@ contract SetMerklOperators_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, MerklFixt
         setMerklOperators(params);
     }
 
-    function testFuzz_Revert_setMerklOperators_LengthMismatch_OperatorDatas(TestParams memory testParams) public {
+    function testFuzz_Revert_setMerklOperators_LengthMismatch_OperatorDatas(TestParams memory testParams, uint8 length)
+        public
+    {
         // Given: operatorDatas has a length that is different from operators.
         SetMerklOperatorsParams memory params = getParams(testParams);
-        params.operatorDatas = new bytes[](1);
+        vm.assume(length != params.operators.length);
+        params.operatorDatas = new bytes[](length);
 
         // When: accountOwner calls "setMerklOperators" on the Account.
         // Then: Transaction should revert with AccountErrors.LengthMismatch.selector.
@@ -188,7 +207,7 @@ contract SetMerklOperators_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, MerklFixt
         assertEq(distributor.operators(address(account_), address(operator1)), 1);
     }
 
-    function testFuzz_Success_setMerklOperators_Hook(TestParams memory testParams) public {
+    function testFuzz_Success_setMerklOperators_Hook(TestParams memory testParams, uint32 time) public {
         // Given : Initial state.
         SetMerklOperatorsParams memory params = getParams(testParams);
         vm.startPrank(users.owner);
@@ -199,6 +218,7 @@ contract SetMerklOperators_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, MerklFixt
             distributor.toggleOperator(address(account_), address(operator2));
         }
         vm.stopPrank();
+        vm.warp(time);
 
         // When: accountOwner calls "setMerklOperators" on the Account.
         // Then: Hook is called of operatorData is not empty.
@@ -235,6 +255,49 @@ contract SetMerklOperators_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, MerklFixt
         // And: Claim recipient should be set.
         assertEq(distributor.claimRecipient(address(account_), testParams.token1), testParams.recipient);
         assertEq(distributor.claimRecipient(address(account_), testParams.token2), testParams.recipient);
+
+        // And: lastActionTimestamp is updated.
+        assertEq(account_.lastActionTimestamp(), time);
+    }
+
+    function testFuzz_Success_setMerklOperators_EmptyData(address operator, bool status) public {
+        // Given: An operator without a hook.
+        vm.assume(operator.code.length == 0);
+        address[] memory operators = new address[](1);
+        operators[0] = operator;
+        bool[] memory statuses = new bool[](1);
+        statuses[0] = status;
+
+        // When: accountOwner calls "setMerklOperators" on the Account with empty data.
+        vm.prank(users.accountOwner);
+        account_.setMerklOperators(operators, statuses, new bytes[](1), address(0), new address[](0));
+
+        // Then: The status is set.
+        assertEq(distributor.operators(address(account_), operator), status ? 1 : 0);
+    }
+
+    function testFuzz_Success_setMerklOperators_NoTokens(TestParams memory testParams, address currentRecipient)
+        public
+    {
+        // Given: A claim recipient is set for both tokens.
+        vm.startPrank(address(account_));
+        distributor.setClaimRecipient(currentRecipient, testParams.token1);
+        distributor.setClaimRecipient(currentRecipient, testParams.token2);
+        vm.stopPrank();
+
+        // When: accountOwner calls "setMerklOperators" on the Account without tokens.
+        SetMerklOperatorsParams memory params = getParams(testParams);
+        params.token = new address[](0);
+        vm.prank(users.accountOwner);
+        setMerklOperators(params);
+
+        // Then: The operators are set.
+        assertEq(distributor.operators(address(account_), address(operator1)), params.operatorStatuses[0] ? 1 : 0);
+        assertEq(distributor.operators(address(account_), address(operator2)), params.operatorStatuses[1] ? 1 : 0);
+
+        // And: The claim recipients are unchanged.
+        assertEq(distributor.claimRecipient(address(account_), testParams.token1), currentRecipient);
+        assertEq(distributor.claimRecipient(address(account_), testParams.token2), currentRecipient);
     }
 
     /*//////////////////////////////////////////////////////////////

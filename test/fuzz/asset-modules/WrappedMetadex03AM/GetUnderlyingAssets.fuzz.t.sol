@@ -22,6 +22,20 @@ contract GetUnderlyingAssets_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_
                               TESTS
     /////////////////////////////////////////////////////////////// */
 
+    function testFuzz_Success_getUnderlyingAssets_NonExistingPosition(uint96 positionId) public view {
+        // Given: A position that was never minted.
+
+        // When: The underlying assets of the position are read.
+        bytes32 assetKey = wrappedMetadex03AM.getKeyFromAsset(address(wrappedMetadex03AM), positionId);
+        bytes32[] memory underlyingAssetKeys = wrappedMetadex03AM.getUnderlyingAssets(assetKey);
+
+        // Then: All three keys are empty.
+        assertEq(underlyingAssetKeys.length, 3);
+        assertEq(underlyingAssetKeys[0], bytes32(0));
+        assertEq(underlyingAssetKeys[1], bytes32(0));
+        assertEq(underlyingAssetKeys[2], bytes32(0));
+    }
+
     function testFuzz_Success_getUnderlyingAssets(bool stable, uint96 positionId) public {
         // Given: A pool that is allowed in the Registry.
         metadex03Pool = createPoolMetadex03(address(mockERC20.token1), address(mockERC20.stable1), stable);

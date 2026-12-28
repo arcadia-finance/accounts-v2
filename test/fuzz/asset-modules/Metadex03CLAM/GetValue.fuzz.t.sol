@@ -34,6 +34,43 @@ contract GetValue_Metadex03CLAM_Fuzz_Test is Metadex03CLAM_Fuzz_Test {
     // forge-lint: disable-next-line(todo-comment)
     // ToDo: getValue with fuzzed tokensOwed and pending Fees.
 
+    function testFuzz_Revert_getValue_UnknownId(uint96 tokenId) public {
+        // Given: No position is minted.
+
+        // When: The value of the position is queried.
+        // Then: It reverts in the position manager.
+        vm.expectRevert(bytes("ID"));
+        metadex03CLAM.getValue(address(creditorUsd), address(metadex03PositionManager), tokenId, 1);
+    }
+
+    function testFuzz_Success_getValue_ZeroAmount(
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper,
+        RiskFactors memory riskFactors
+    ) public {
+        // Given: A position in a pool of two tokens with the same usd price.
+        ICLPoolExtension pool = deployPoolAtPrices(tickCurrent, 1e18, 1e18);
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) =
+            addLiquidityMetadex03CL(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+
+        // And: Both tokens and the asset module have their own risk factors.
+        riskFactors = stageRiskFactors(pool, riskFactors);
+
+        // When: The value of a zero amount of the position is queried.
+        (uint256 valueInUsd, uint256 collateralFactor, uint256 liquidationFactor) =
+            metadex03CLAM.getValue(address(creditorUsd), address(metadex03PositionManager), tokenId, 0);
+
+        // Then: The value is zero.
+        assertEq(valueInUsd, 0);
+
+        // And: The lowest factor of both tokens is lowered with that of the asset module.
+        assertRiskFactors(collateralFactor, liquidationFactor, riskFactors);
+    }
+
     function testFuzz_Success_getValue_valueInUsd(TestVariables memory vars) public {
         // Given: Two underlying tokens, sorted the way the pool sorts them.
         vars.decimals0 = bound(vars.decimals0, 0, 18);
@@ -95,6 +132,73 @@ contract GetValue_Metadex03CLAM_Fuzz_Test is Metadex03CLAM_Fuzz_Test {
             uint256(vars.priceToken0) * amount0 / 10 ** vars.decimals0 + uint256(vars.priceToken1) * amount1 / 10
                 ** vars.decimals1
         );
+    }
+
+    function testFuzz_Success_getValue_LiquidityIncreasedAfterDeposit(
+        TestVariables memory vars,
+        int24 tickCurrent,
+        uint128 liquidityIncrease
+    ) public {
+        // Given: A position in a pool of two tokens with a trusted usd price.
+        vars.priceToken1 = uint64(bound(vars.priceToken1, 1, type(uint64).max));
+        ICLPoolExtension pool = deployPoolAtPrices(tickCurrent, vars.priceToken0, vars.priceToken1);
+        (vars.tickLower, vars.tickUpper) = givenValidTicks(vars.tickLower, vars.tickUpper);
+
+        // And: The principal at the trusted price and its usd value stay below the maximum exposures.
+        uint128 liquidity;
+        uint256 tokenId;
+        uint256 expectedValue;
+        {
+            uint160 trustedSqrtPriceX96 =
+                uint160(calculateAndValidateRangeTickCurrent(vars.priceToken0, vars.priceToken1));
+            liquidity = givenValidLiquidity(
+                vars.liquidity,
+                pool.maxLiquidityPerTick() - 1,
+                uint256(type(uint112).max) * 1e18 / (uint256(vars.priceToken0) + vars.priceToken1 + 1e18),
+                trustedSqrtPriceX96,
+                vars.tickLower,
+                vars.tickUpper
+            );
+            (tokenId,,) = addLiquidityMetadex03CL(
+                pool, liquidity, users.liquidityProvider, vars.tickLower, vars.tickUpper, false
+            );
+            (,,,,,,, liquidity,,,,) = metadex03PositionManager.positions(tokenId);
+            (uint256 principal0, uint256 principal1) = LiquidityAmounts.getAmountsForLiquidity(
+                trustedSqrtPriceX96,
+                TickMath.getSqrtRatioAtTick(vars.tickLower),
+                TickMath.getSqrtRatioAtTick(vars.tickUpper),
+                liquidity
+            );
+            expectedValue = principal0 * vars.priceToken0 / 1e18 + principal1 * vars.priceToken1 / 1e18;
+        }
+
+        // And: The position is deposited.
+        vm.prank(users.riskManager);
+        registry.setRiskParametersOfDerivedAM(address(creditorUsd), address(metadex03CLAM), type(uint112).max, 100);
+        vm.prank(address(registry));
+        metadex03CLAM.processDirectDeposit(address(creditorUsd), address(metadex03PositionManager), tokenId, 1);
+
+        // And: Someone else increases the liquidity of the position.
+        {
+            liquidityIncrease = uint128(bound(liquidityIncrease, 1, pool.maxLiquidityPerTick() - liquidity));
+            (uint160 sqrtPriceX96,,,,,) = pool.slot0();
+            (uint256 amount0, uint256 amount1) = LiquidityAmounts.getAmountsForLiquidity(
+                sqrtPriceX96,
+                TickMath.getSqrtRatioAtTick(vars.tickLower),
+                TickMath.getSqrtRatioAtTick(vars.tickUpper),
+                liquidityIncrease
+            );
+            increaseLiquidityMetadex03CL(pool, tokenId, amount0, amount1, false);
+            (,,,,,,, uint128 liquidityAfter,,,,) = metadex03PositionManager.positions(tokenId);
+            assertGt(liquidityAfter, liquidity);
+        }
+
+        // When: The value of the position is queried.
+        (uint256 valueInUsd,,) =
+            metadex03CLAM.getValue(address(creditorUsd), address(metadex03PositionManager), tokenId, 1);
+
+        // Then: The value is the usd value of the liquidity at the time of the deposit.
+        assertEq(valueInUsd, expectedValue);
     }
 
     function testFuzz_Success_getValue_RiskFactors(

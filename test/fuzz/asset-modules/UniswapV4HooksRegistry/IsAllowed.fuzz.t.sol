@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { IAssetModule } from "../../../../src/interfaces/IAssetModule.sol";
 import { TickMath } from "../../../../lib/v4-periphery/lib/v4-core/src/libraries/TickMath.sol";
 import { UniswapV4HooksRegistry_Fuzz_Test } from "./_UniswapV4HooksRegistry.fuzz.t.sol";
 
@@ -57,6 +58,47 @@ contract IsAllowed_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4HooksRegistry_Fu
 
         vm.prank(caller);
         assertFalse(v4HooksRegistry.isAllowed(asset, assetId));
+    }
+
+    function testFuzz_Success_isAllowed_NonAMCaller_Negative_UnknownAssetIdOfPosition(
+        address caller,
+        address asset,
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity
+    ) public {
+        // Given: A position of two allowed tokens.
+        setPositionWithHooks(address(validHook), tokenId, tickLower, tickUpper, liquidity);
+
+        // And: The asset is not the position manager.
+        vm.assume(asset != address(positionManagerV4));
+
+        // And: The caller is not an asset module.
+        vm.assume(!v4HooksRegistry.isAssetModule(caller));
+
+        // When: The asset is checked with the id of the position.
+        // Then: It is not allowed.
+        vm.prank(caller);
+        assertFalse(v4HooksRegistry.isAllowed(asset, tokenId));
+    }
+
+    function testFuzz_Success_isAllowed_NonAMCaller_Negative_BurnedId(
+        address caller,
+        int24 tickLower,
+        int24 tickUpper,
+        uint256 liquidity
+    ) public {
+        // Given: A position that is burned.
+        uint256 tokenId = mintAndBurnPosition(tickLower, tickUpper, liquidity);
+
+        // And: The caller is not an asset module.
+        vm.assume(!v4HooksRegistry.isAssetModule(caller));
+
+        // When: The position is checked.
+        // Then: It is not allowed.
+        vm.prank(caller);
+        assertFalse(v4HooksRegistry.isAllowed(address(positionManagerV4), tokenId));
     }
 
     function testFuzz_Success_isAllowed_NonAMCaller_Negative_UnknownId(address caller, uint256 assetId) public {
@@ -158,6 +200,36 @@ contract IsAllowed_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4HooksRegistry_Fu
         // Test that UniV4 lp with 0 liquidity is not allowed.
         vm.prank(caller);
         assertFalse(v4HooksRegistry.isAllowed(address(positionManagerV4), tokenId));
+    }
+
+    function testFuzz_Success_isAllowed_NonAMCaller_SpecificV4AM(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        address hooks,
+        uint8 flags,
+        address caller,
+        address asset,
+        bool allowed
+    ) public {
+        // Given: A position in a pool whose hooks have a remove flag and their own asset module.
+        hooks = setPositionWithoutAssetModule(tokenId, tickLower, tickUpper, liquidity, hooks, flags);
+        address assetModule = makeAddr("assetModule");
+        v4HooksRegistry.setHooksToAssetModule(hooks, assetModule);
+
+        // And: The asset module returns if the asset is allowed.
+        vm.mockCall(assetModule, abi.encodeCall(IAssetModule.isAllowed, (asset, tokenId)), abi.encode(allowed));
+
+        // And: The caller is not an asset module.
+        vm.assume(!v4HooksRegistry.isAssetModule(caller));
+
+        // When: The position is checked.
+        vm.prank(caller);
+        bool allowed_ = v4HooksRegistry.isAllowed(asset, tokenId);
+
+        // Then: The result of the asset module of the hooks is returned.
+        assertEq(allowed_, allowed);
     }
 
     function testFuzz_Success_isAllowed_NonAMCaller_positive(

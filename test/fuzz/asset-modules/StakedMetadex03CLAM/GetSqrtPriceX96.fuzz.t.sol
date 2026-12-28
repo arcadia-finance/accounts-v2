@@ -25,6 +25,19 @@ contract GetSqrtPriceX96_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fu
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+    function testFuzz_Revert_getSqrtPriceX96_PriceToken0Overflows(uint256 priceToken0, uint256 priceToken1) public {
+        // Given: The price of token1 is not zero.
+        priceToken1 = bound(priceToken1, 1, type(uint256).max);
+
+        // And: The intermediate product of the price of token0 overflows.
+        priceToken0 = bound(priceToken0, type(uint256).max / 1e28 + 1, type(uint256).max);
+
+        // When: The sqrt price is calculated.
+        // Then: It reverts.
+        vm.expectRevert(bytes(""));
+        stakedMetadex03CLAM.getSqrtPriceX96(priceToken0, priceToken1);
+    }
+
     function testFuzz_Success_getSqrtPriceX96_ZeroPriceToken1(uint256 priceToken0) public view {
         // Given: The price of token1 is zero.
 

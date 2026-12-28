@@ -6,6 +6,7 @@ pragma solidity ^0.8.0;
 
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { IEmissionsHandler } from "../../../../src/asset-modules/Metadex03/interfaces/IEmissionsHandler.sol";
+import { ILeafVoter } from "../../../utils/fixtures/metadex03/interfaces/ILeafVoter.sol";
 import { IMetadex03V2Gauge } from "../../../utils/fixtures/metadex03/interfaces/IMetadex03V2Gauge.sol";
 import { IMetadex03V2Pool } from "../../../utils/fixtures/metadex03/interfaces/IMetadex03V2Pool.sol";
 import { StakedMetadex03AM } from "../../../../src/asset-modules/Metadex03/StakedMetadex03AM.sol";
@@ -27,6 +28,20 @@ contract GetCurrentReward_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_
     /*///////////////////////////////////////////////////////////////
                             FUZZ TESTS
     ///////////////////////////////////////////////////////////////*/
+
+    function testFuzz_Success_getCurrentReward_Leaf_ChainPaused(uint256 lpBalance, uint256 emissions) public {
+        // Given: A staked position that earned emissions.
+        (uint256 staked, uint256 positionId) = _stakeInGauge(lpBalance);
+        emissions = bound(emissions, staked / PRECISION + GAUGE_ROUNDING_WEI, type(uint128).max);
+        addEmissionsToGauge(address(metadex03Gauge), emissions);
+        assertGt(metadex03Gauge.earned(stakedMetadex03AM.getStaker(positionId)), 0);
+
+        // When: The chain is paused.
+        setChainStatus(ILeafVoter.ChainStatus.Paused);
+
+        // Then: Nothing is credited, a claim could not deliver it.
+        assertEq(stakedMetadex03AM.getCurrentReward(positionId, address(metadex03Pool)), 0);
+    }
 
     function testFuzz_Success_getCurrentReward_Leaf_ChainSuspended(uint256 lpBalance, uint256 emissions) public {
         // Given: A staked position that earned emissions.
@@ -75,6 +90,21 @@ contract GetCurrentReward_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_
 
         // Then: The credited reward equals what the staker of the position earned in the gauge.
         assertEq(currentReward, earned);
+    }
+
+    function testFuzz_Success_getCurrentReward_Leaf_ChainSunset(uint256 lpBalance, uint256 emissions) public {
+        // Given: A staked position that earned emissions.
+        (uint256 staked, uint256 positionId) = _stakeInGauge(lpBalance);
+        emissions = bound(emissions, staked / PRECISION + GAUGE_ROUNDING_WEI, type(uint128).max);
+        addEmissionsToGauge(address(metadex03Gauge), emissions);
+        uint256 earned = metadex03Gauge.earned(stakedMetadex03AM.getStaker(positionId));
+        assertGt(earned, 0);
+
+        // When: The chain is sunset.
+        setChainStatus(ILeafVoter.ChainStatus.Sunset);
+
+        // Then: The credited reward still equals what the staker of the position earned.
+        assertEq(stakedMetadex03AM.getCurrentReward(positionId, address(metadex03Pool)), earned);
     }
 
     function testFuzz_Success_getCurrentReward_Leaf_OtherPositionNotCredited(

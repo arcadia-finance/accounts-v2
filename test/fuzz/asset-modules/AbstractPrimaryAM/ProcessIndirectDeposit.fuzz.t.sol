@@ -6,6 +6,9 @@ pragma solidity ^0.8.0;
 
 import { AbstractPrimaryAM_Fuzz_Test } from "./_AbstractPrimaryAM.fuzz.t.sol";
 import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
+import { BitPackingLib } from "../../../../src/libraries/BitPackingLib.sol";
+import { OracleModule } from "../../../../src/oracle-modules/abstracts/AbstractOM.sol";
+import { RevertingOracle } from "../../../utils/mocks/oracles/RevertingOracle.sol";
 
 /**
  * @notice Fuzz tests for the function "processIndirectDeposit" of contract "AbstractPrimaryAM".
@@ -137,6 +140,51 @@ contract ProcessIndirectDeposit_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM
             assetState.assetId,
             exposureUpperAssetToAsset,
             -int256(deltaExposureUpperAssetToAsset)
+        );
+        vm.stopPrank();
+    }
+
+    function testFuzz_Revert_processIndirectDeposit_InactiveOracle(
+        PrimaryAMAssetState memory assetState,
+        uint256 exposureUpperAssetToAsset,
+        uint256 deltaExposureUpperAssetToAsset,
+        uint32 cutOffTime
+    ) public {
+        // Given: "exposureAsset" is strictly smaller than "exposureAssetMax".
+        assetState.exposureAssetLast = uint112(bound(assetState.exposureAssetLast, 0, type(uint112).max - 2));
+        deltaExposureUpperAssetToAsset =
+            bound(deltaExposureUpperAssetToAsset, 1, type(uint112).max - assetState.exposureAssetLast - 1);
+        assetState.exposureAssetMax = uint112(
+            bound(
+                assetState.exposureAssetMax,
+                assetState.exposureAssetLast + deltaExposureUpperAssetToAsset + 1,
+                type(uint112).max
+            )
+        );
+
+        // And: State is persisted.
+        assetState.assetUnit = uint64(bound(assetState.assetUnit, 1, type(uint64).max));
+        setPrimaryAMAssetState(assetState);
+
+        // And: The oracle of the asset is not active.
+        RevertingOracle revertingOracle = new RevertingOracle();
+        uint80[] memory oracleIds = new uint80[](1);
+        vm.prank(users.owner);
+        oracleIds[0] = uint80(chainlinkOM.addOracle(address(revertingOracle), "REVERT", "USD", cutOffTime));
+        assetModule.setAssetInformation(
+            assetState.asset, assetState.assetId, assetState.assetUnit, BitPackingLib.pack(BA_TO_QA_SINGLE, oracleIds)
+        );
+
+        // When: Asset is indirectly deposited.
+        // Then: The transaction reverts with OracleModule.InactiveOracle.
+        vm.startPrank(address(registry));
+        vm.expectRevert(OracleModule.InactiveOracle.selector);
+        assetModule.processIndirectDeposit(
+            assetState.creditor,
+            assetState.asset,
+            assetState.assetId,
+            exposureUpperAssetToAsset,
+            int256(deltaExposureUpperAssetToAsset)
         );
         vm.stopPrank();
     }

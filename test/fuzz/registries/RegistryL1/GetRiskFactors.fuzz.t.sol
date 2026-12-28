@@ -25,6 +25,19 @@ contract GetRiskFactors_RegistryL1_Fuzz_Test is RegistryL1_Fuzz_Test {
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+
+    function testFuzz_Revert_getRiskFactors_UnknownAsset(address creditor, address asset, uint256 assetId) public {
+        vm.assume(!registry_.inRegistry(asset));
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = asset;
+        uint256[] memory assetIds = new uint256[](1);
+        assetIds[0] = assetId;
+
+        vm.expectRevert(bytes(""));
+        registry_.getRiskFactors(creditor, assetAddresses, assetIds);
+    }
+
     function testFuzz_Success_getRiskFactors(
         address creditor,
         address[2] memory assets,

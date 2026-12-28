@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
 import {
@@ -43,6 +44,23 @@ contract ProcessDirectWithdrawal_UniswapV3AM_Fuzz_Test is UniswapV3AM_Fuzz_Test 
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+
+    function testFuzz_Revert_processDirectWithdrawal_NonRegistry(
+        address unprivilegedAddress,
+        address creditor,
+        address asset,
+        uint96 assetId,
+        uint256 amount
+    ) public {
+        // Given: The caller is not the Registry.
+        vm.assume(unprivilegedAddress != address(registry));
+
+        // When: A direct withdrawal is processed.
+        // Then: It reverts.
+        vm.prank(unprivilegedAddress);
+        vm.expectRevert(AssetModule.OnlyRegistry.selector);
+        uniV3AM.processDirectWithdrawal(creditor, asset, assetId, amount);
+    }
 
     function testFuzz_Success_processDirectWithdrawal_WithdrawAmountOne(
         uint128 liquidity,

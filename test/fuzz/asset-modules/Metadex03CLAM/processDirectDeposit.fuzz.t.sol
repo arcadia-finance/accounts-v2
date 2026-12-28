@@ -106,6 +106,31 @@ contract ProcessDirectDeposit_Metadex03CLAM_Fuzz_Test is Metadex03CLAM_Fuzz_Test
         metadex03CLAM.processDirectDeposit(creditor, address(metadex03PositionManager), tokenId, 1);
     }
 
+    function testFuzz_Revert_processDirectDeposit_NonAllowedUnderlyingAsset(
+        bool token0Allowed,
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper
+    ) public {
+        // Given: A pool with one token that is not added to an asset module.
+        tickCurrent = int24(bound(tickCurrent, TickMath.MIN_TICK, TickMath.MAX_TICK - 1));
+        pool = createPoolMetadex03CL(address(token0), address(token1), 1, TickMath.getSqrtRatioAtTick(tickCurrent), 300);
+        addAssetToArcadia(token0Allowed ? address(token0) : address(token1), 1e18);
+
+        // And: A position with liquidity.
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) =
+            addLiquidityMetadex03CL(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+
+        // When: The position is deposited.
+        // Then: It reverts, there is no asset module for the token.
+        vm.prank(address(registry));
+        vm.expectRevert(bytes(""));
+        metadex03CLAM.processDirectDeposit(address(creditorUsd), address(metadex03PositionManager), tokenId, 1);
+    }
+
     function testFuzz_Revert_processDirectDeposit_ExposureToken0ExceedingMax(ProcessInputs memory inputs) public {
         // Given: An initialised pool of the two underlying tokens, priced at the ratio of their usd prices.
         (inputs.priceToken0, inputs.priceToken1) = givenValidPrices(inputs.priceToken0, inputs.priceToken1);

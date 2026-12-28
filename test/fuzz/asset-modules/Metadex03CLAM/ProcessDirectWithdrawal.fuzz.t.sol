@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
 import { AssetValuationLib } from "../../../../src/libraries/AssetValuationLib.sol";
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
@@ -41,6 +42,23 @@ contract ProcessDirectWithdrawal_Metadex03CLAM_Fuzz_Test is Metadex03CLAM_Fuzz_T
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+    function testFuzz_Revert_processDirectWithdrawal_NonRegistry(
+        address unprivilegedAddress,
+        address creditor,
+        address asset,
+        uint96 assetId,
+        uint256 amount
+    ) public {
+        // Given: The caller is not the Registry.
+        vm.assume(unprivilegedAddress != address(registry));
+
+        // When: A direct withdrawal is processed.
+        // Then: It reverts.
+        vm.prank(unprivilegedAddress);
+        vm.expectRevert(AssetModule.OnlyRegistry.selector);
+        metadex03CLAM.processDirectWithdrawal(creditor, asset, assetId, amount);
+    }
+
     function testFuzz_Success_processDirectWithdrawal_WithdrawAmountOne(ProcessInputs memory inputs) public {
         // Given: An initialised pool of the two underlying tokens, priced at the ratio of their usd prices.
         (inputs.priceToken0, inputs.priceToken1) = givenValidPrices(inputs.priceToken0, inputs.priceToken1);

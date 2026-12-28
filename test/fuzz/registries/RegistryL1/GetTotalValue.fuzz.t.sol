@@ -28,6 +28,23 @@ contract GetTotalValue_RegistryL1_Fuzz_Test is RegistryL1_Fuzz_Test {
                               TESTS
     //////////////////////////////////////////////////////////////*/
 
+    function testFuzz_Revert_getTotalValue_UnknownAsset(address asset, uint96 assetId, uint256 assetAmount) public {
+        // Given: An asset that is not in the Registry.
+        vm.assume(!registry_.inRegistry(asset));
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = asset;
+        uint256[] memory assetIds = new uint256[](1);
+        assetIds[0] = assetId;
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = assetAmount;
+
+        // When: The value is requested.
+        // Then: It reverts.
+        vm.expectRevert(bytes(""));
+        registry_.getTotalValue(address(0), address(creditorUsd), assetAddresses, assetIds, assetAmounts);
+    }
+
     function testFuzz_Revert_getTotalValue_UnknownNumeraire(address numeraire) public {
         vm.assume(numeraire != address(0));
         vm.assume(!registry_.inRegistry(numeraire));
@@ -177,6 +194,73 @@ contract GetTotalValue_RegistryL1_Fuzz_Test is RegistryL1_Fuzz_Test {
         uint256 expectedTotalValue = token1ValueInToken1 + token2ValueInToken1 + nft1ValueInToken1;
 
         assertEq(expectedTotalValue, actualTotalValue);
+    }
+
+    function testFuzz_Success_getTotalValue_OneAssetBelowMinUsdValue(
+        address asset,
+        uint256 belowMinValue,
+        uint256 aboveMinValue,
+        uint128 minUsdValue
+    ) public {
+        // Given: Assets for which the amount is equal to the value in USD.
+        registry_.setAssetModule(asset, address(primaryAM));
+        setPrimaryAMOracle(asset, 0, 1, 1);
+        setPrimaryAMOracle(asset, 1, 1, 1);
+
+        // And: One asset with a value below "minUsdValue" and one with a value that is not below it.
+        belowMinValue = bound(belowMinValue, 0, type(uint128).max - 1);
+        minUsdValue = uint128(bound(minUsdValue, belowMinValue + 1, type(uint128).max));
+        aboveMinValue = bound(aboveMinValue, minUsdValue, type(uint256).max / 1e18);
+        vm.prank(users.riskManager);
+        registry_.setRiskParameters(address(creditorUsd), minUsdValue, type(uint64).max);
+
+        address[] memory assetAddresses = new address[](2);
+        assetAddresses[0] = asset;
+        assetAddresses[1] = asset;
+        uint256[] memory assetIds = new uint256[](2);
+        assetIds[1] = 1;
+        uint256[] memory assetAmounts = new uint256[](2);
+        assetAmounts[0] = belowMinValue;
+        assetAmounts[1] = aboveMinValue;
+
+        uint256 totalValue =
+            registry_.getTotalValue(address(0), address(creditorUsd), assetAddresses, assetIds, assetAmounts);
+
+        assertEq(totalValue, aboveMinValue - minUsdValue);
+    }
+
+    function testFuzz_Success_getTotalValue_NumeraireIsUsd(
+        uint256 rateToken1ToUsd,
+        uint256 rateStable1ToUsd,
+        uint112 amountToken1,
+        uint112 amountStable1
+    ) public {
+        // Given: The usd values of the assets do not overflow.
+        rateToken1ToUsd = bound(rateToken1ToUsd, 0, type(uint256).max / Constants.WAD / type(uint112).max);
+        rateStable1ToUsd = bound(rateStable1ToUsd, 0, type(uint256).max / Constants.WAD / type(uint112).max);
+
+        vm.startPrank(users.transmitter);
+        mockOracles.token1ToUsd.transmit(int256(rateToken1ToUsd));
+        mockOracles.stable1ToUsd.transmit(int256(rateStable1ToUsd));
+        vm.stopPrank();
+
+        address[] memory assetAddresses = new address[](2);
+        assetAddresses[0] = address(mockERC20.token1);
+        assetAddresses[1] = address(mockERC20.stable1);
+
+        uint256[] memory assetIds = new uint256[](2);
+
+        uint256[] memory assetAmounts = new uint256[](2);
+        assetAmounts[0] = amountToken1;
+        assetAmounts[1] = amountStable1;
+
+        uint256 actualTotalValue =
+            registry_.getTotalValue(address(0), address(creditorUsd), assetAddresses, assetIds, assetAmounts);
+
+        uint256 expectedTotalValue = convertAssetToUsd(Constants.TOKEN_DECIMALS, amountToken1, oracleToken1ToUsdArr)
+            + convertAssetToUsd(Constants.STABLE_DECIMALS, amountStable1, oracleStable1ToUsdArr);
+
+        assertEq(actualTotalValue, expectedTotalValue);
     }
 
     function testFuzz_Success_getTotalValue_CalculateValueInNumeraireFromValueInUsd_token2With18Decimals(

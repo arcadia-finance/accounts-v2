@@ -7,6 +7,7 @@ pragma solidity ^0.8.0;
 import { AssetValuationLib } from "../../../../src/libraries/AssetValuationLib.sol";
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
+import { IAssetModule } from "../../../../src/interfaces/IAssetModule.sol";
 import { LiquidityAmounts } from "../../../../src/asset-modules/UniswapV3/libraries/LiquidityAmounts.sol";
 import { TickMath } from "../../../../lib/v4-periphery/lib/v4-core/src/libraries/TickMath.sol";
 import { UniswapV4HooksRegistry_Fuzz_Test } from "./_UniswapV4HooksRegistry.fuzz.t.sol";
@@ -27,6 +28,69 @@ contract GetValue_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4HooksRegistry_Fuz
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+
+    function testFuzz_Revert_getValue_NoAssetModule(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        address hooks,
+        uint8 flags,
+        address creditor,
+        uint256 amount
+    ) public {
+        // Given: A position in a pool whose hooks have a remove flag and no asset module.
+        setPositionWithoutAssetModule(tokenId, tickLower, tickUpper, liquidity, hooks, flags);
+
+        // When: The call is forwarded to the asset module of the position.
+        // Then: It reverts, there is no asset module to forward to.
+        vm.expectRevert(bytes(""));
+        v4HooksRegistry.getValue(creditor, address(positionManagerV4), tokenId, amount);
+    }
+
+    function testFuzz_Revert_getValue_UnknownId(address creditor, address asset, uint96 tokenId, uint256 amount)
+        public
+    {
+        // Given: No position is minted.
+
+        // When: The value of the position is queried.
+        // Then: It reverts, there is no asset module to forward to.
+        vm.expectRevert(bytes(""));
+        v4HooksRegistry.getValue(creditor, asset, tokenId, amount);
+    }
+
+    function testFuzz_Success_getValue_SpecificV4AM(
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        address hooks,
+        uint8 flags,
+        address creditor,
+        uint96 tokenId,
+        uint256 amount,
+        uint256[3] memory expected
+    ) public {
+        // Given: A position in a pool whose hooks have a remove flag and their own asset module.
+        hooks = setPositionWithoutAssetModule(tokenId, tickLower, tickUpper, liquidity, hooks, flags);
+        address assetModule = makeAddr("assetModule");
+        v4HooksRegistry.setHooksToAssetModule(hooks, assetModule);
+
+        // And: The asset module has a value and risk factors for the position.
+        vm.mockCall(
+            assetModule,
+            abi.encodeCall(IAssetModule.getValue, (creditor, address(positionManagerV4), tokenId, amount)),
+            abi.encode(expected)
+        );
+
+        // When: The value of the position is queried.
+        (uint256 valueInUsd, uint256 collateralFactor, uint256 liquidationFactor) =
+            v4HooksRegistry.getValue(creditor, address(positionManagerV4), tokenId, amount);
+
+        // Then: The value and risk factors of the asset module of the hooks are returned.
+        assertEq(valueInUsd, expected[0]);
+        assertEq(collateralFactor, expected[1]);
+        assertEq(liquidationFactor, expected[2]);
+    }
 
     function testFuzz_Success_getValue_valueInUsd(TestVariables memory vars) public {
         // Given : Valid ticks
@@ -61,9 +125,12 @@ contract GetValue_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4HooksRegistry_Fuz
         randomPoolKey =
             initializePoolV4(address(token0_), address(token1_), sqrtPriceX96, address(validHook), 500, tickSpacing);
 
-        // And : Liquidity is within allowed ranges.
-        vars.liquidity =
-            uint80(bound(vars.liquidity, 1e18 + 1, poolManager.getTickSpacingToMaxLiquidityPerTick(tickSpacing)) / 10);
+        // And : Liquidity is within allowed ranges, its amounts do not overflow the Uniswap libraries.
+        vars.liquidity = uint80(
+            givenValidLiquidity(
+                vars.liquidity, type(uint80).max, type(uint104).max, sqrtPriceX96, vars.tickLower, vars.tickUpper
+            )
+        );
 
         // And : Liquidity position is minted.
         uint256 tokenId = mintPositionV4(
@@ -89,10 +156,6 @@ contract GetValue_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4HooksRegistry_Fuz
             TickMath.getSqrtPriceAtTick(vars.tickUpper),
             liquidity
         );
-
-        // And : Overflows Uniswap libraries, not realistic.
-        vm.assume(amount0 < type(uint104).max);
-        vm.assume(amount1 < type(uint104).max);
 
         // And : Add underlying tokens and its oracles to Arcadia.
         addAssetToArcadia(address(token0_), int256(uint256(vars.priceToken0)));

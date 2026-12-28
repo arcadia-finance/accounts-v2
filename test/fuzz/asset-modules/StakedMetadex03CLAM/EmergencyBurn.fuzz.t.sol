@@ -164,7 +164,7 @@ contract EmergencyBurn_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz
         // And: The gauge has emissions.
         emissions = bound(emissions, 2, MAX_BASE_RATE);
         addEmissionsToGauge(address(gauge), emissions);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         // And: The gauge factory enables emergency withdrawals.
         metadex03CLGaugeFactory.setEmergencyWithdrawEnabled(true);

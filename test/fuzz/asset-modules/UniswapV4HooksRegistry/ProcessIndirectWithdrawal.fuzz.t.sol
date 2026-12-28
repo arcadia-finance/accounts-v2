@@ -6,6 +6,7 @@ pragma solidity ^0.8.0;
 
 import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
+import { IAssetModule } from "../../../../src/interfaces/IAssetModule.sol";
 import { UniswapV4HooksRegistry_Fuzz_Test } from "./_UniswapV4HooksRegistry.fuzz.t.sol";
 
 /**
@@ -44,6 +45,64 @@ contract ProcessIndirectWithdrawal_UniswapV4HooksRegistry_Fuzz_Test is UniswapV4
             creditor, asset, assetId, exposureUpperAssetToAsset, deltaExposureUpperAssetToAsset
         );
         vm.stopPrank();
+    }
+
+    function testFuzz_Revert_processIndirectWithdrawal_NoAssetModule(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        address hooks,
+        uint8 flags,
+        address creditor,
+        uint256 exposureUpperAssetToAsset,
+        int256 deltaExposureUpperAssetToAsset
+    ) public {
+        // Given: A position in a pool whose hooks have a remove flag and no asset module.
+        setPositionWithoutAssetModule(tokenId, tickLower, tickUpper, liquidity, hooks, flags);
+
+        // When: The call is forwarded to the asset module of the position.
+        // Then: It reverts, there is no asset module to forward to.
+        vm.prank(address(registry));
+        vm.expectRevert(bytes(""));
+        v4HooksRegistry.processIndirectWithdrawal(
+            creditor, address(positionManagerV4), tokenId, exposureUpperAssetToAsset, deltaExposureUpperAssetToAsset
+        );
+    }
+
+    function testFuzz_Success_processIndirectWithdrawal_SpecificV4AM(
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        address hooks,
+        uint8 flags,
+        address creditor,
+        uint96 tokenId,
+        uint256 exposure,
+        int256 deltaExposure,
+        uint256 expectedUsdExposure
+    ) public {
+        // Given: A position in a pool whose hooks have a remove flag and their own asset module.
+        hooks = setPositionWithoutAssetModule(tokenId, tickLower, tickUpper, liquidity, hooks, flags);
+        address assetModule = makeAddr("assetModule");
+        v4HooksRegistry.setHooksToAssetModule(hooks, assetModule);
+
+        // And: The asset module processes the withdrawal.
+        bytes memory data = abi.encodeCall(
+            IAssetModule.processIndirectWithdrawal,
+            (creditor, address(positionManagerV4), tokenId, exposure, deltaExposure)
+        );
+        vm.mockCall(assetModule, data, abi.encode(expectedUsdExposure));
+
+        // When: The position is withdrawn as underlying asset.
+        vm.expectCall(assetModule, data);
+        vm.prank(address(registry));
+        uint256 usdExposure = v4HooksRegistry.processIndirectWithdrawal(
+            creditor, address(positionManagerV4), tokenId, exposure, deltaExposure
+        );
+
+        // Then: The usd exposure of the asset module of the hooks is returned.
+        assertEq(usdExposure, expectedUsdExposure);
     }
 
     function testFuzz_Success_processIndirectWithdrawal_WithdrawAmountOne(

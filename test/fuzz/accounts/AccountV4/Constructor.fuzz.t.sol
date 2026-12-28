@@ -27,5 +27,6 @@ contract Constructor_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test {
 
         assertEq(account_.FACTORY(), factory_);
         assertEq(address(account_.MERKL_DISTRIBUTOR()), merklDistributor);
+        assertEq(account_.COOL_DOWN_PERIOD(), 5 minutes);
     }
 }

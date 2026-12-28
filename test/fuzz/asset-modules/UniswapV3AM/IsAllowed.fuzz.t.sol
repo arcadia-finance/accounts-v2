@@ -5,9 +5,14 @@
 pragma solidity ^0.8.0;
 
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
+import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
 import {
     INonfungiblePositionManagerExtension
 } from "../../../utils/fixtures/uniswap-v3/extensions/interfaces/INonfungiblePositionManagerExtension.sol";
+import {
+    IUniswapV3PoolExtension
+} from "../../../utils/fixtures/uniswap-v3/extensions/interfaces/IUniswapV3PoolExtension.sol";
+import { TickMath } from "../../../../src/asset-modules/UniswapV3/libraries/TickMath.sol";
 import { UniswapV3AM_Fuzz_Test } from "./_UniswapV3AM.fuzz.t.sol";
 
 /**
@@ -34,8 +39,101 @@ contract IsAllowed_UniswapV3AM_Fuzz_Test is UniswapV3AM_Fuzz_Test {
         assertFalse(uniV3AM.isAllowed(asset, assetId));
     }
 
+    function testFuzz_Success_isAllowed_Negative_UnknownAssetIdOfPosition(
+        address asset,
+        uint128 liquidity,
+        int24 tickLower,
+        int24 tickUpper
+    ) public {
+        // Given: A position of two allowed tokens.
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, poolStable1Stable2.maxLiquidityPerTick()));
+        (uint256 tokenId,,) =
+            addLiquidityUniV3(poolStable1Stable2, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+
+        // And: The asset is not the position manager.
+        vm.assume(asset != address(nonfungiblePositionManager));
+
+        // When: The asset is checked with the id of the position.
+        bool allowed = uniV3AM.isAllowed(asset, tokenId);
+
+        // Then: It is not allowed.
+        assertFalse(allowed);
+    }
+
     function testFuzz_Success_isAllowed_Negative_UnknownId(uint256 assetId) public view {
         assertFalse(uniV3AM.isAllowed(address(nonfungiblePositionManager), assetId));
+    }
+
+    function testFuzz_Success_isAllowed_Negative_BurnedId(uint128 liquidity, int24 tickLower, int24 tickUpper) public {
+        // Given: A position of two allowed tokens.
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, poolStable1Stable2.maxLiquidityPerTick()));
+        (uint256 tokenId,,) =
+            addLiquidityUniV3(poolStable1Stable2, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+        assertTrue(uniV3AM.isAllowed(address(nonfungiblePositionManager), tokenId));
+
+        // And: The position is burned.
+        burnPosition(tokenId);
+
+        // When: The position is checked.
+        bool allowed = uniV3AM.isAllowed(address(nonfungiblePositionManager), tokenId);
+
+        // Then: It is not allowed.
+        assertFalse(allowed);
+    }
+
+    function testFuzz_Success_isAllowed_Negative_BothUnderlyingAssetsNonAllowed(
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper
+    ) public {
+        // Given: A pool of two tokens that are not added to an asset module.
+        ERC20Mock token0 = new ERC20Mock("Token 0", "TOK0", 18);
+        ERC20Mock token1 = new ERC20Mock("Token 1", "TOK1", 18);
+        tickCurrent = int24(bound(tickCurrent, TickMath.MIN_TICK, TickMath.MAX_TICK - 1));
+        IUniswapV3PoolExtension pool =
+            createPoolUniV3(address(token0), address(token1), 100, TickMath.getSqrtRatioAtTick(tickCurrent), 300);
+
+        // And: A position with liquidity.
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) = addLiquidityUniV3(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+
+        // When: The position is checked.
+        bool allowed = uniV3AM.isAllowed(address(nonfungiblePositionManager), tokenId);
+
+        // Then: It is not allowed.
+        assertFalse(allowed);
+    }
+
+    function testFuzz_Success_isAllowed_Negative_NonAllowedUnderlyingAssetAndZeroLiquidity(
+        bool token0Allowed,
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper
+    ) public {
+        // Given: A pool with one token that is not added to an asset module.
+        ERC20Mock tokenA = new ERC20Mock("Token A", "TOKA", 18);
+        ERC20Mock tokenB = new ERC20Mock("Token B", "TOKB", 18);
+        tickCurrent = int24(bound(tickCurrent, TickMath.MIN_TICK, TickMath.MAX_TICK - 1));
+        IUniswapV3PoolExtension pool =
+            createPoolUniV3(address(tokenA), address(tokenB), 100, TickMath.getSqrtRatioAtTick(tickCurrent), 300);
+        addAssetToArcadia(token0Allowed ? pool.token0() : pool.token1(), 1e18);
+
+        // And: A position without liquidity.
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) = addLiquidityUniV3(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+        removeLiquidity(tokenId);
+
+        // When: The position is checked.
+        bool allowed = uniV3AM.isAllowed(address(nonfungiblePositionManager), tokenId);
+
+        // Then: It is not allowed.
+        assertFalse(allowed);
     }
 
     function testFuzz_Success_isAllowListed_Negative_NonAllowedUnderlyingAsset(address lp) public {

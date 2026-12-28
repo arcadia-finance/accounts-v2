@@ -6,8 +6,8 @@ pragma solidity ^0.8.0;
 
 import { AccountsGuardExtension } from "../../extensions/AccountsGuardExtension.sol";
 import { AccountPlaceholder } from "../../../../src/accounts/AccountPlaceholder.sol";
-import { AccountV3 } from "../../../../src/accounts/AccountV3.sol";
 import { AccountV4 } from "../../../../src/accounts/AccountV4.sol";
+import { AccountV5 } from "../../../../src/accounts/AccountV5.sol";
 import { ArcadiaOracle } from "../../mocks/oracles/ArcadiaOracle.sol";
 import { Base_Test } from "../../../Base.t.sol";
 import { BitPackingLib } from "../../../../src/libraries/BitPackingLib.sol";
@@ -49,13 +49,17 @@ contract ArcadiaAccountsFixture is Base_Test {
         accountPlaceholder = new AccountPlaceholder(address(factory), address(accountsGuard), 2);
         factory.setNewAccountInfo(address(registry), address(accountPlaceholder), Constants.ROOT, "");
 
-        // Account Implementation V3.
-        accountV3Logic = new AccountV3(address(factory), address(accountsGuard), merklDistributor);
-        factory.setNewAccountInfo(address(registry), address(accountV3Logic), Constants.ROOT, "");
+        // Placeholder for Account Implementation V3.
+        accountPlaceholder = new AccountPlaceholder(address(factory), address(accountsGuard), 3);
+        factory.setNewAccountInfo(address(registry), address(accountPlaceholder), Constants.ROOT, "");
 
         // Account Implementation V4.
         accountV4Logic = new AccountV4(address(factory), address(accountsGuard), merklDistributor);
         factory.setNewAccountInfo(address(registry), address(accountV4Logic), Constants.ROOT, "");
+
+        // Account Implementation V5.
+        accountV5Logic = new AccountV5(address(factory), address(accountsGuard), merklDistributor);
+        factory.setNewAccountInfo(address(registry), address(accountV5Logic), Constants.ROOT, "");
 
         // Set the Guardians.
         vm.startPrank(users.owner);
@@ -74,15 +78,15 @@ contract ArcadiaAccountsFixture is Base_Test {
 
         // Deploy an initial Account with all inputs to zero
         vm.prank(users.accountOwner);
-        address proxyAddress = factory.createAccount(0, 3, address(0));
-        account = AccountV3(proxyAddress);
+        address proxyAddress = factory.createAccount(0, 5, address(0));
+        account = AccountV5(proxyAddress);
 
         // Label the base test contracts.
         vm.label({ account: address(factory), newLabel: "Factory" });
         vm.label({ account: address(registry), newLabel: "Registry" });
         vm.label({ account: address(chainlinkOM), newLabel: "Chainlink Oracle Module" });
         vm.label({ account: address(erc20AM), newLabel: "Standard ERC20 Asset Module" });
-        vm.label({ account: address(accountV3Logic), newLabel: "Account Logic" });
+        vm.label({ account: address(accountV5Logic), newLabel: "Account Logic" });
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -137,7 +141,7 @@ contract ArcadiaAccountsFixture is Base_Test {
         vm.stopPrank();
     }
 
-    function depositErc20InAccount(AccountV3 account_, ERC20Mock token, uint256 amount) public {
+    function depositErc20InAccount(AccountV5 account_, ERC20Mock token, uint256 amount) public {
         address[] memory assets = new address[](1);
         assets[0] = address(token);
 

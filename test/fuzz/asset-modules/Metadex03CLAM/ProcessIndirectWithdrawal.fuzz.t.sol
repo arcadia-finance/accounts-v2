@@ -4,10 +4,12 @@
  */
 pragma solidity ^0.8.0;
 
+import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
 import { AssetValuationLib } from "../../../../src/libraries/AssetValuationLib.sol";
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
 import { ICLPoolExtension } from "../../../utils/fixtures/slipstream/extensions/interfaces/ICLPoolExtension.sol";
+import { LiquidityAmounts } from "../../../../src/asset-modules/UniswapV3/libraries/LiquidityAmounts.sol";
 import { Metadex03CLAM_Fuzz_Test } from "./_Metadex03CLAM.fuzz.t.sol";
 import { TickMath } from "../../../../src/asset-modules/UniswapV3/libraries/TickMath.sol";
 
@@ -41,6 +43,26 @@ contract ProcessIndirectWithdrawal_Metadex03CLAM_Fuzz_Test is Metadex03CLAM_Fuzz
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+    function testFuzz_Revert_processIndirectWithdrawal_NonRegistry(
+        address unprivilegedAddress,
+        address creditor,
+        address asset,
+        uint96 assetId,
+        uint256 exposureUpperAssetToAsset,
+        int256 deltaExposureUpperAssetToAsset
+    ) public {
+        // Given: The caller is not the Registry.
+        vm.assume(unprivilegedAddress != address(registry));
+
+        // When: An indirect withdrawal is processed.
+        // Then: It reverts.
+        vm.prank(unprivilegedAddress);
+        vm.expectRevert(AssetModule.OnlyRegistry.selector);
+        metadex03CLAM.processIndirectWithdrawal(
+            creditor, asset, assetId, exposureUpperAssetToAsset, deltaExposureUpperAssetToAsset
+        );
+    }
+
     function testFuzz_Success_processIndirectWithdrawal_WithdrawAmountOne(ProcessInputs memory inputs) public {
         // Given: An initialised pool of the two underlying tokens, priced at the ratio of their usd prices.
         (inputs.priceToken0, inputs.priceToken1) = givenValidPrices(inputs.priceToken0, inputs.priceToken1);
@@ -293,5 +315,122 @@ contract ProcessIndirectWithdrawal_Metadex03CLAM_Fuzz_Test is Metadex03CLAM_Fuzz
                 erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), address(token1))));
             assertEq(exposure, amount1 + inputs.initialExposure1);
         }
+    }
+
+    function testFuzz_Success_processIndirectWithdrawal_DeltaBelowMinusOne(
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper,
+        uint112 exposureUpperAssetToAsset,
+        int256 deltaExposureUpperAssetToAsset
+    ) public {
+        // Given: A deposited position in a pool of two tokens with the same usd price.
+        pool = deployPoolAtPrices(tickCurrent, 1e18, 1e18);
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) =
+            addLiquidityMetadex03CL(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+        (,,,,,,, liquidity,,,,) = metadex03PositionManager.positions(tokenId);
+        vm.prank(users.riskManager);
+        registry.setRiskParametersOfDerivedAM(address(creditorUsd), address(metadex03CLAM), type(uint112).max, 100);
+        vm.prank(address(registry));
+        metadex03CLAM.processIndirectDeposit(
+            address(creditorUsd), address(metadex03PositionManager), tokenId, exposureUpperAssetToAsset, 1
+        );
+
+        // And: The exposure of the upper asset decreases by more than one position.
+        deltaExposureUpperAssetToAsset = bound(deltaExposureUpperAssetToAsset, type(int256).min + 1, -2);
+
+        // When: The indirect withdrawal is processed.
+        vm.prank(address(registry));
+        metadex03CLAM.processIndirectWithdrawal(
+            address(creditorUsd),
+            address(metadex03PositionManager),
+            tokenId,
+            exposureUpperAssetToAsset,
+            deltaExposureUpperAssetToAsset
+        );
+
+        // Then: The liquidity stored at the time of the deposit is kept.
+        assertEq(metadex03CLAM.getAssetToLiquidity(tokenId), liquidity);
+
+        // And: The exposure to the position and to both tokens is zero.
+        {
+            bytes32 assetKey = bytes32(abi.encodePacked(uint96(tokenId), address(metadex03PositionManager)));
+            (uint256 lastExposureAsset,) = metadex03CLAM.getAssetExposureLast(address(creditorUsd), assetKey);
+            assertEq(lastExposureAsset, 0);
+            (uint128 exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), pool.token0())));
+            assertEq(exposure, 0);
+            (exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), pool.token1())));
+            assertEq(exposure, 0);
+        }
+    }
+
+    function testFuzz_Success_processIndirectWithdrawal_DeltaAboveZero(
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper,
+        uint112 exposureUpperAssetToAsset,
+        int256 deltaExposureUpperAssetToAsset
+    ) public {
+        // Given: A deposited position in a pool of two tokens with the same usd price.
+        pool = deployPoolAtPrices(tickCurrent, 1e18, 1e18);
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) =
+            addLiquidityMetadex03CL(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+        (,,,,,,, liquidity,,,,) = metadex03PositionManager.positions(tokenId);
+        vm.prank(users.riskManager);
+        registry.setRiskParametersOfDerivedAM(address(creditorUsd), address(metadex03CLAM), type(uint112).max, 100);
+        vm.prank(address(registry));
+        metadex03CLAM.processIndirectDeposit(
+            address(creditorUsd), address(metadex03PositionManager), tokenId, exposureUpperAssetToAsset, 1
+        );
+
+        // And: The exposure of the upper asset increases.
+        deltaExposureUpperAssetToAsset =
+            bound(deltaExposureUpperAssetToAsset, 1, int256(uint256(type(uint112).max)) - 1);
+
+        // When: The indirect withdrawal is processed.
+        vm.prank(address(registry));
+        uint256 usdExposureUpperAssetToAsset = metadex03CLAM.processIndirectWithdrawal(
+            address(creditorUsd),
+            address(metadex03PositionManager),
+            tokenId,
+            exposureUpperAssetToAsset,
+            deltaExposureUpperAssetToAsset
+        );
+
+        // Then: The liquidity stored at the time of the deposit is kept.
+        assertEq(metadex03CLAM.getAssetToLiquidity(tokenId), liquidity);
+
+        // And: The position exposure increases, both tokens keep the exposure of one position.
+        (uint256 principal0, uint256 principal1) = LiquidityAmounts.getAmountsForLiquidity(
+            uint160(calculateAndValidateRangeTickCurrent(1e18, 1e18)),
+            TickMath.getSqrtRatioAtTick(tickLower),
+            TickMath.getSqrtRatioAtTick(tickUpper),
+            liquidity
+        );
+        {
+            bytes32 assetKey = bytes32(abi.encodePacked(uint96(tokenId), address(metadex03PositionManager)));
+            (uint256 lastExposureAsset,) = metadex03CLAM.getAssetExposureLast(address(creditorUsd), assetKey);
+            assertEq(lastExposureAsset, uint256(deltaExposureUpperAssetToAsset) + 1);
+            (uint128 exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), pool.token0())));
+            assertEq(exposure, principal0);
+            (exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), pool.token1())));
+            assertEq(exposure, principal1);
+        }
+
+        // And: The usd exposure of the upper asset is its share in the usd value of the position.
+        assertEq(
+            usdExposureUpperAssetToAsset,
+            (principal0 + principal1) * exposureUpperAssetToAsset / (uint256(deltaExposureUpperAssetToAsset) + 1)
+        );
     }
 }

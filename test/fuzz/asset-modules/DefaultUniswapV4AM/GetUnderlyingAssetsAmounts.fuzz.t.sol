@@ -9,6 +9,7 @@ import { DefaultUniswapV4AM_Fuzz_Test } from "./_DefaultUniswapV4AM.fuzz.t.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
 import { FixedPoint128 } from "../../../../lib/v4-periphery/lib/v4-core/src/libraries/FixedPoint128.sol";
 import { FixedPointMathLib } from "../../../../lib/solmate/src/utils/FixedPointMathLib.sol";
+import { FullMath } from "../../../../src/asset-modules/UniswapV3/libraries/FullMath.sol";
 import { LiquidityAmounts } from "../../../../src/asset-modules/UniswapV3/libraries/LiquidityAmounts.sol";
 import {
     LiquidityAmountsExtension
@@ -126,6 +127,68 @@ contract GetUnderlyingAssetsAmounts_DefaultUniswapV4AM_Fuzz_Test is DefaultUnisw
 
         // When: "getUnderlyingAssetsAmounts" is called.
         // Then: The transaction overflows.
+        bytes32 assetKey = bytes32(abi.encodePacked(tokenId, address(positionManagerV4)));
+        vm.expectRevert(bytes(""));
+        uniswapV4AM.getUnderlyingAssetsAmounts(address(creditorUsd), assetKey, 1, new bytes32[](0));
+    }
+
+    function testFuzz_Revert_GetUnderlyingAssetsAmounts_ZeroPriceToken0(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        uint256 priceToken1
+    ) public {
+        // Given: A position in a pool of two tokens.
+        token0 = new ERC20Mock("Token 0", "TOK0", 18);
+        token1 = new ERC20Mock("Token 1", "TOK1", 18);
+        (token0, token1) = address(token0) < address(token1) ? (token0, token1) : (token1, token0);
+        randomPoolKey = initializePoolV4(address(token0), address(token1), 1e18, address(validHook), 500, 1);
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, type(uint128).max));
+        bytes32 positionKey =
+            keccak256(abi.encodePacked(address(positionManagerV4), tickLower, tickUpper, bytes32(uint256(tokenId))));
+        poolManager.setPositionLiquidity(randomPoolKey.toId(), positionKey, liquidity);
+        positionManagerV4.setPosition(users.owner, randomPoolKey, tickLower, tickUpper, tokenId);
+
+        // And: The trusted usd price of token 0 is zero.
+        priceToken1 = bound(priceToken1, 1, type(uint256).max / 10 ** 18);
+        addAssetToArcadia(address(token0), 0);
+        addAssetToArcadia(address(token1), int256(priceToken1));
+
+        // When: The underlying amounts of the position are calculated.
+        // Then: It reverts, the principal can not be converted into token 0.
+        bytes32 assetKey = bytes32(abi.encodePacked(tokenId, address(positionManagerV4)));
+        vm.expectRevert(bytes(""));
+        uniswapV4AM.getUnderlyingAssetsAmounts(address(creditorUsd), assetKey, 1, new bytes32[](0));
+    }
+
+    function testFuzz_Revert_GetUnderlyingAssetsAmounts_ZeroPriceToken1(
+        uint96 tokenId,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity,
+        uint256 priceToken0
+    ) public {
+        // Given: A position in a pool of two tokens.
+        token0 = new ERC20Mock("Token 0", "TOK0", 18);
+        token1 = new ERC20Mock("Token 1", "TOK1", 18);
+        (token0, token1) = address(token0) < address(token1) ? (token0, token1) : (token1, token0);
+        randomPoolKey = initializePoolV4(address(token0), address(token1), 1e18, address(validHook), 500, 1);
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, type(uint128).max));
+        bytes32 positionKey =
+            keccak256(abi.encodePacked(address(positionManagerV4), tickLower, tickUpper, bytes32(uint256(tokenId))));
+        poolManager.setPositionLiquidity(randomPoolKey.toId(), positionKey, liquidity);
+        positionManagerV4.setPosition(users.owner, randomPoolKey, tickLower, tickUpper, tokenId);
+
+        // And: The trusted usd price of token 1 is zero.
+        priceToken0 = bound(priceToken0, 0, type(uint256).max / 10 ** 18);
+        addAssetToArcadia(address(token0), int256(priceToken0));
+        addAssetToArcadia(address(token1), 0);
+
+        // When: The underlying amounts of the position are calculated.
+        // Then: It reverts, the principal can not be converted into token 1.
         bytes32 assetKey = bytes32(abi.encodePacked(tokenId, address(positionManagerV4)));
         vm.expectRevert(bytes(""));
         uniswapV4AM.getUnderlyingAssetsAmounts(address(creditorUsd), assetKey, 1, new bytes32[](0));
@@ -343,6 +406,38 @@ contract GetUnderlyingAssetsAmounts_DefaultUniswapV4AM_Fuzz_Test is DefaultUnisw
         );
         assertEq(underlyingAssetsAmounts[0], expectedUnderlyingAssetsAmount0);
         assertEq(underlyingAssetsAmounts[1], expectedUnderlyingAssetsAmount1);
+    }
+
+    function testFuzz_Success_GetUnderlyingAssetsAmounts_PoolPriceMoved(
+        uint128 liquidity,
+        int24 tickLower,
+        int24 tickUpper,
+        uint256 priceToken0,
+        uint256 priceToken1,
+        int24 tickCurrent
+    ) public {
+        // Given: A position in a pool of two tokens with a trusted usd price.
+        token0 = new ERC20Mock("Token 0", "TOK0", 18);
+        token1 = new ERC20Mock("Token 1", "TOK1", 18);
+        (token0, token1) = address(token0) < address(token1) ? (token0, token1) : (token1, token0);
+        (priceToken0, priceToken1) = givenValidPrices(priceToken0, priceToken1);
+        addAssetToArcadia(address(token0), int256(priceToken0));
+        addAssetToArcadia(address(token1), int256(priceToken1));
+        (uint256 tokenId, uint256 principal0, uint256 principal1,) =
+            givenValidPosition(liquidity, tickLower, tickUpper, priceToken0, priceToken1, 0);
+
+        // And: The price of the pool moves away from the trusted price.
+        tickCurrent = int24(bound(tickCurrent, TickMath.MIN_TICK, TickMath.MAX_TICK - 1));
+        poolManager.setCurrentPrice(randomPoolKey.toId(), tickCurrent, TickMath.getSqrtPriceAtTick(tickCurrent));
+
+        // When: The underlying amounts of the position are calculated.
+        bytes32 assetKey = bytes32(abi.encodePacked(uint96(tokenId), address(positionManagerV4)));
+        (uint256[] memory underlyingAssetsAmounts,) =
+            uniswapV4AM.getUnderlyingAssetsAmounts(address(creditorUsd), assetKey, 1, new bytes32[](0));
+
+        // Then: The amounts are those at the trusted price.
+        assertEq(underlyingAssetsAmounts[0], principal0);
+        assertEq(underlyingAssetsAmounts[1], principal1);
     }
 
     function testFuzz_Success_GetUnderlyingAssetsAmounts_getFeeAmounts_NotCapped(
@@ -640,5 +735,91 @@ contract GetUnderlyingAssetsAmounts_DefaultUniswapV4AM_Fuzz_Test is DefaultUnisw
         // And: The correct "underlyingAssetsAmounts" rates are returned.
         assertEq(underlyingAssetsAmounts_[0], underlyingAssetsAmounts[0] + principleInAmount0);
         assertEq(underlyingAssetsAmounts_[1], underlyingAssetsAmounts[1] + principleInAmount1);
+    }
+
+    function testFuzz_Success_GetUnderlyingAssetsAmounts_getFeeAmounts_OnlyToken0Capped(
+        int24 tickLower,
+        int24 tickUpper,
+        uint256 priceToken0,
+        uint256 priceToken1,
+        uint256 feeGrowth0X128,
+        uint256 feeGrowth1X128,
+        uint128 liquidity
+    ) public {
+        // Given: A position in a pool of two tokens with a trusted usd price.
+        token0 = new ERC20Mock("Token 0", "TOK0", 18);
+        token1 = new ERC20Mock("Token 1", "TOK1", 18);
+        (token0, token1) = address(token0) < address(token1) ? (token0, token1) : (token1, token0);
+        (priceToken0, priceToken1) = givenValidPrices(priceToken0, priceToken1);
+        addAssetToArcadia(address(token0), int256(priceToken0));
+        addAssetToArcadia(address(token1), int256(priceToken1));
+        (uint256 tokenId, uint256 principal0, uint256 principal1, bytes32 positionKey) =
+            givenValidPosition(liquidity, tickLower, tickUpper, priceToken0, priceToken1, 0);
+        liquidity = stateView.getPositionLiquidity(randomPoolKey.toId(), positionKey);
+
+        // And: The fees of token 0 exceed the full principal in token 0, those of token 1 do not.
+        uint256 maxFee0 = principal0 + principal1 * priceToken1 / priceToken0;
+        uint256 maxFee1 = principal1 + principal0 * priceToken0 / priceToken1;
+        feeGrowth0X128 =
+            bound(feeGrowth0X128, FullMath.mulDiv(maxFee0 + 1, FixedPoint128.Q128, liquidity) + 1, type(uint256).max);
+        feeGrowth1X128 = bound(feeGrowth1X128, 0, FullMath.mulDiv(maxFee1, FixedPoint128.Q128, liquidity));
+        unchecked {
+            poolManager.setFeeGrowthInsideLast(
+                randomPoolKey.toId(), positionKey, 0 - feeGrowth0X128, 0 - feeGrowth1X128
+            );
+        }
+
+        // When: The underlying amounts of the position are calculated.
+        bytes32 assetKey = bytes32(abi.encodePacked(uint96(tokenId), address(positionManagerV4)));
+        (uint256[] memory underlyingAssetsAmounts,) =
+            uniswapV4AM.getUnderlyingAssetsAmounts(address(creditorUsd), assetKey, 1, new bytes32[](0));
+
+        // Then: Only the fees of token 0 are capped, at the principal converted into token 0.
+        uint256 fee1 = FullMath.mulDiv(feeGrowth1X128, liquidity, FixedPoint128.Q128);
+        assertEq(underlyingAssetsAmounts[0], principal0 + maxFee0);
+        assertEq(underlyingAssetsAmounts[1], principal1 + fee1);
+    }
+
+    function testFuzz_Success_GetUnderlyingAssetsAmounts_getFeeAmounts_OnlyToken1Capped(
+        int24 tickLower,
+        int24 tickUpper,
+        uint256 priceToken0,
+        uint256 priceToken1,
+        uint256 feeGrowth0X128,
+        uint256 feeGrowth1X128,
+        uint128 liquidity
+    ) public {
+        // Given: A position in a pool of two tokens with a trusted usd price.
+        token0 = new ERC20Mock("Token 0", "TOK0", 18);
+        token1 = new ERC20Mock("Token 1", "TOK1", 18);
+        (token0, token1) = address(token0) < address(token1) ? (token0, token1) : (token1, token0);
+        (priceToken0, priceToken1) = givenValidPrices(priceToken0, priceToken1);
+        addAssetToArcadia(address(token0), int256(priceToken0));
+        addAssetToArcadia(address(token1), int256(priceToken1));
+        (uint256 tokenId, uint256 principal0, uint256 principal1, bytes32 positionKey) =
+            givenValidPosition(liquidity, tickLower, tickUpper, priceToken0, priceToken1, 0);
+        liquidity = stateView.getPositionLiquidity(randomPoolKey.toId(), positionKey);
+
+        // And: The fees of token 1 exceed the full principal in token 1, those of token 0 do not.
+        uint256 maxFee0 = principal0 + principal1 * priceToken1 / priceToken0;
+        uint256 maxFee1 = principal1 + principal0 * priceToken0 / priceToken1;
+        feeGrowth1X128 =
+            bound(feeGrowth1X128, FullMath.mulDiv(maxFee1 + 1, FixedPoint128.Q128, liquidity) + 1, type(uint256).max);
+        feeGrowth0X128 = bound(feeGrowth0X128, 0, FullMath.mulDiv(maxFee0, FixedPoint128.Q128, liquidity));
+        unchecked {
+            poolManager.setFeeGrowthInsideLast(
+                randomPoolKey.toId(), positionKey, 0 - feeGrowth0X128, 0 - feeGrowth1X128
+            );
+        }
+
+        // When: The underlying amounts of the position are calculated.
+        bytes32 assetKey = bytes32(abi.encodePacked(uint96(tokenId), address(positionManagerV4)));
+        (uint256[] memory underlyingAssetsAmounts,) =
+            uniswapV4AM.getUnderlyingAssetsAmounts(address(creditorUsd), assetKey, 1, new bytes32[](0));
+
+        // Then: Only the fees of token 1 are capped, at the principal converted into token 1.
+        uint256 fee0 = FullMath.mulDiv(feeGrowth0X128, liquidity, FixedPoint128.Q128);
+        assertEq(underlyingAssetsAmounts[1], principal1 + maxFee1);
+        assertEq(underlyingAssetsAmounts[0], principal0 + fee0);
     }
 }

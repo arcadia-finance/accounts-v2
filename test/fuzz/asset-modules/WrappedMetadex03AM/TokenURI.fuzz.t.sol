@@ -25,6 +25,16 @@ contract TokenURI_WrappedMetadex03AM_Fuzz_Test is WrappedMetadex03AM_Fuzz_Test {
                               TESTS
     //////////////////////////////////////////////////////////////*/
 
+    function testFuzz_Success_tokenURI_EmptyBaseURI(uint256 id) public view {
+        // Given: The base URI is empty.
+
+        // When: The token URI of a position is read.
+        string memory actualUri = wrappedMetadex03AM.tokenURI(id);
+
+        // Then: The token URI is empty.
+        assertEq(actualUri, "");
+    }
+
     function testFuzz_Success_tokenURI_NonEmptyBaseURI(string calldata uri, uint256 id) public {
         // Given: The base URI is not empty.
         vm.assume(bytes(uri).length > 0);

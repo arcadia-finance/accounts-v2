@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { AccountErrors } from "../../../../src/libraries/Errors.sol";
 import { AccountsGuard } from "../../../../src/accounts/helpers/AccountsGuard.sol";
 import { AccountV4 } from "../../../../src/accounts/AccountV4.sol";
 import { AccountV4_Fuzz_Test } from "./_AccountV4.fuzz.t.sol";
@@ -11,6 +12,7 @@ import { AccountV4Extension } from "../../../utils/extensions/AccountV4Extension
 import { ActionData } from "../../../../src/interfaces/IActionBase.sol";
 import { ActionTargetMock } from "../../../utils/mocks/action-targets/ActionTargetMock.sol";
 import { Constants } from "../../../utils/Constants.sol";
+import { ERC1155TokenReceiver } from "../../../../lib/solmate/src/tokens/ERC1155.sol";
 import { IPermit2 } from "../../../utils/interfaces/IPermit2.sol";
 import { Permit2Fixture } from "../../../utils/fixtures/permit2/Permit2Fixture.f.sol";
 import { RouterMock } from "../../.././utils/mocks/action-targets/RouterMock.sol";
@@ -67,7 +69,7 @@ contract FlashAction_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, Permit2Fixture 
 
         // Deploy account via factory (proxy)
         vm.startPrank(users.accountOwner);
-        address payable proxyAddr = payable(factory.createAccount(12_345_678, 0, address(0)));
+        address payable proxyAddr = payable(factory.createAccount(12_345_678, 4, address(0)));
         AccountV4Extension proxy = AccountV4Extension(proxyAddr);
         vm.stopPrank();
 
@@ -83,6 +85,18 @@ contract FlashAction_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, Permit2Fixture 
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_flashAction_Paused(address actionTarget, bytes calldata actionData) public {
+        // Given: The Accounts Guard is paused.
+        vm.prank(users.owner);
+        accountsGuard.setPauseFlag(true);
+
+        // When: accountOwner calls "flashAction" on the Account.
+        // Then: It reverts.
+        vm.prank(users.accountOwner);
+        vm.expectRevert(AccountsGuard.Paused.selector);
+        accountSpot.flashAction(actionTarget, actionData);
+    }
+
     function testFuzz_Revert_flashAction_Reentered(address actionTarget, bytes calldata actionData) public {
         // Reentrancy guard is in locked state.
         accountsGuard.setAccount(address(1));
@@ -92,6 +106,89 @@ contract FlashAction_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, Permit2Fixture 
         vm.expectRevert(AccountsGuard.Reentered.selector);
         accountSpot.flashAction(actionTarget, actionData);
         vm.stopPrank();
+    }
+
+    function testFuzz_Revert_flashAction_Withdraw_UnknownAssetType(
+        address asset,
+        uint256 assetId,
+        uint256 assetAmount,
+        uint256 assetType
+    ) public {
+        // Given: An asset with a non-zero amount and an unknown asset type is withdrawn.
+        vm.assume(asset != address(0));
+        vm.assume(assetType < 1 || assetType > 3);
+        ActionData memory withdrawData = ActionData({
+            assets: new address[](1),
+            assetIds: new uint256[](1),
+            assetAmounts: new uint256[](1),
+            assetTypes: new uint256[](1)
+        });
+        withdrawData.assets[0] = asset;
+        withdrawData.assetIds[0] = assetId;
+        withdrawData.assetAmounts[0] = bound(assetAmount, 1, type(uint256).max);
+        withdrawData.assetTypes[0] = assetType;
+        ActionData memory emptyData;
+        IPermit2.PermitBatchTransferFrom memory permit;
+        bytes memory callData = abi.encode(withdrawData, emptyData, permit, "", "");
+
+        // When: accountOwner calls "flashAction" on the Account.
+        // Then: It reverts.
+        vm.prank(users.accountOwner);
+        vm.expectRevert(AccountErrors.UnknownAssetType.selector);
+        accountSpot.flashAction(address(actionTarget), callData);
+    }
+
+    function testFuzz_Revert_flashAction_TransferFromOwner_UnknownAssetType(
+        address asset,
+        uint256 assetId,
+        uint256 assetAmount,
+        uint256 assetType
+    ) public {
+        // Given: An asset with an unknown asset type is transferred from accountOwner.
+        vm.assume(assetType < 1 || assetType > 3);
+        ActionData memory transferFromOwnerData = ActionData({
+            assets: new address[](1),
+            assetIds: new uint256[](1),
+            assetAmounts: new uint256[](1),
+            assetTypes: new uint256[](1)
+        });
+        transferFromOwnerData.assets[0] = asset;
+        transferFromOwnerData.assetIds[0] = assetId;
+        transferFromOwnerData.assetAmounts[0] = bound(assetAmount, 1, type(uint256).max);
+        transferFromOwnerData.assetTypes[0] = assetType;
+        ActionData memory emptyData;
+        IPermit2.PermitBatchTransferFrom memory permit;
+        bytes memory callData = abi.encode(emptyData, transferFromOwnerData, permit, "", "");
+
+        // When: accountOwner calls "flashAction" on the Account.
+        // Then: It reverts.
+        vm.prank(users.accountOwner);
+        vm.expectRevert(AccountErrors.UnknownAssetType.selector);
+        accountSpot.flashAction(address(actionTarget), callData);
+    }
+
+    function testFuzz_Revert_flashAction_TransferFromOwner_NativeToken(uint256 ownerBalance, uint256 assetAmount)
+        public
+    {
+        // Given: The native token is transferred from accountOwner as an ERC20.
+        vm.deal(users.accountOwner, ownerBalance);
+        ActionData memory transferFromOwnerData = ActionData({
+            assets: new address[](1),
+            assetIds: new uint256[](1),
+            assetAmounts: new uint256[](1),
+            assetTypes: new uint256[](1)
+        });
+        transferFromOwnerData.assetAmounts[0] = bound(assetAmount, 1, type(uint256).max);
+        transferFromOwnerData.assetTypes[0] = 1;
+        ActionData memory emptyData;
+        IPermit2.PermitBatchTransferFrom memory permit;
+        bytes memory callData = abi.encode(emptyData, transferFromOwnerData, permit, "", "");
+
+        // When: accountOwner calls "flashAction" on the Account.
+        // Then: It reverts.
+        vm.prank(users.accountOwner);
+        vm.expectRevert("TRANSFER_FROM_FAILED");
+        accountSpot.flashAction(address(actionTarget), callData);
     }
 
     function testFuzz_Revert_flashAction_permit2_InvalidSignatureLength(
@@ -335,6 +432,91 @@ contract FlashAction_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, Permit2Fixture 
         permit2.permitTransferFrom(permit, transferDetails, owner, signature);
     }
 
+    function testFuzz_Revert_flashAction_Withdraw_NativeTokenRefused(
+        uint256 initialBalance,
+        uint256 withdrawAmount,
+        bytes32 reason
+    ) public {
+        // Given: An Account with a balance of the native token.
+        initialBalance = bound(initialBalance, 1, type(uint256).max);
+        vm.deal(address(accountSpot), initialBalance);
+
+        // And: The Action Target refuses the native token.
+        withdrawAmount = bound(withdrawAmount, 1, initialBalance);
+        vm.mockCallRevert(address(actionTarget), withdrawAmount, bytes(""), abi.encodePacked(reason));
+
+        // And: The native token is withdrawn to the Action Target.
+        ActionData memory withdrawData = ActionData({
+            assets: new address[](1),
+            assetIds: new uint256[](1),
+            assetAmounts: new uint256[](1),
+            assetTypes: new uint256[](1)
+        });
+        withdrawData.assetAmounts[0] = withdrawAmount;
+        ActionData memory emptyData;
+        IPermit2.PermitBatchTransferFrom memory permit;
+        bytes memory callData =
+            abi.encode(withdrawData, emptyData, permit, "", abi.encode(emptyData, new address[](0), new bytes[](0)));
+
+        // When: accountOwner calls "flashAction" on the Account.
+        // Then: It reverts with the reason of the Action Target.
+        vm.prank(users.accountOwner);
+        vm.expectRevert(abi.encodePacked(reason));
+        accountSpot.flashAction(address(actionTarget), callData);
+    }
+
+    function testFuzz_Revert_flashAction_Deposit_UnknownAssetType(
+        address asset,
+        uint256 assetId,
+        uint256 assetAmount,
+        uint256 assetType
+    ) public {
+        // Given: The Action Target returns an asset with an unknown asset type.
+        vm.assume(assetType < 1 || assetType > 3);
+        ActionData memory depositData = ActionData({
+            assets: new address[](1),
+            assetIds: new uint256[](1),
+            assetAmounts: new uint256[](1),
+            assetTypes: new uint256[](1)
+        });
+        depositData.assets[0] = asset;
+        depositData.assetIds[0] = assetId;
+        depositData.assetAmounts[0] = bound(assetAmount, 1, type(uint256).max);
+        depositData.assetTypes[0] = assetType;
+        ActionData memory emptyData;
+        IPermit2.PermitBatchTransferFrom memory permit;
+        bytes memory callData =
+            abi.encode(emptyData, emptyData, permit, "", abi.encode(depositData, new address[](0), new bytes[](0)));
+
+        // When: accountOwner calls "flashAction" on the Account.
+        // Then: It reverts.
+        vm.prank(users.accountOwner);
+        vm.expectRevert(AccountErrors.UnknownAssetType.selector);
+        accountSpot.flashAction(address(actionTarget), callData);
+    }
+
+    function testFuzz_Revert_flashAction_Deposit_NativeToken(uint256 targetBalance, uint256 assetAmount) public {
+        // Given: The Action Target returns the native token.
+        vm.deal(address(actionTarget), targetBalance);
+        ActionData memory depositData = ActionData({
+            assets: new address[](1),
+            assetIds: new uint256[](1),
+            assetAmounts: new uint256[](1),
+            assetTypes: new uint256[](1)
+        });
+        depositData.assetAmounts[0] = bound(assetAmount, 1, type(uint256).max);
+        ActionData memory emptyData;
+        IPermit2.PermitBatchTransferFrom memory permit;
+        bytes memory callData =
+            abi.encode(emptyData, emptyData, permit, "", abi.encode(depositData, new address[](0), new bytes[](0)));
+
+        // When: accountOwner calls "flashAction" on the Account.
+        // Then: It reverts.
+        vm.prank(users.accountOwner);
+        vm.expectRevert(AccountErrors.UnknownAssetType.selector);
+        accountSpot.flashAction(address(actionTarget), callData);
+    }
+
     function testFuzz_Success_flashAction_Owner(uint32 time, bytes calldata signature) public {
         time = uint32(bound(time, 2 days + 1, type(uint32).max));
 
@@ -489,6 +671,230 @@ contract FlashAction_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, Permit2Fixture 
         assertEq(accountSpot.lastActionTimestamp(), time);
     }
 
+    function testFuzz_Success_flashAction_ERC721AndERC1155(
+        uint8[2] memory erc721Ids,
+        uint256[2] memory erc1155Amounts,
+        uint256 withdrawAmount
+    ) public {
+        // Given: An Account with an ERC721 and an ERC1155.
+        vm.assume(erc721Ids[0] != erc721Ids[1]);
+        erc1155Amounts[0] = bound(erc1155Amounts[0], 1, type(uint256).max - 1);
+        mintDepositAssets(0, erc721Ids[0], erc1155Amounts[0], address(accountSpot));
+
+        // And: accountOwner has an ERC721 and an ERC1155.
+        erc1155Amounts[1] = bound(erc1155Amounts[1], 1, type(uint256).max - erc1155Amounts[0]);
+        mintDepositAssets(0, erc721Ids[1], erc1155Amounts[1], users.accountOwner);
+        vm.startPrank(users.accountOwner);
+        mockERC721.nft1.setApprovalForAll(address(accountSpot), true);
+        mockERC1155.sft1.setApprovalForAll(address(accountSpot), true);
+        vm.stopPrank();
+
+        // And: The Action Target can receive ERC1155 tokens.
+        vm.mockCall(
+            address(actionTarget),
+            abi.encodeWithSelector(ERC1155TokenReceiver.onERC1155Received.selector),
+            abi.encode(ERC1155TokenReceiver.onERC1155Received.selector)
+        );
+
+        // And: The Action Target returns all assets it receives.
+        bytes memory callData;
+        {
+            ActionData memory withdrawData = ActionData({
+                assets: new address[](2),
+                assetIds: new uint256[](2),
+                assetAmounts: new uint256[](2),
+                assetTypes: new uint256[](2)
+            });
+            withdrawData.assets[0] = address(mockERC721.nft1);
+            withdrawData.assets[1] = address(mockERC1155.sft1);
+            withdrawData.assetIds[0] = erc721Ids[0];
+            withdrawData.assetIds[1] = 1;
+            withdrawData.assetAmounts[0] = 1;
+            withdrawData.assetAmounts[1] = bound(withdrawAmount, 1, erc1155Amounts[0]);
+            withdrawData.assetTypes[0] = 2;
+            withdrawData.assetTypes[1] = 3;
+
+            ActionData memory transferFromOwnerData = ActionData({
+                assets: withdrawData.assets,
+                assetIds: new uint256[](2),
+                assetAmounts: new uint256[](2),
+                assetTypes: withdrawData.assetTypes
+            });
+            transferFromOwnerData.assetIds[0] = erc721Ids[1];
+            transferFromOwnerData.assetIds[1] = 1;
+            transferFromOwnerData.assetAmounts[0] = 1;
+            transferFromOwnerData.assetAmounts[1] = erc1155Amounts[1];
+
+            ActionData memory depositData = ActionData({
+                assets: new address[](3),
+                assetIds: new uint256[](3),
+                assetAmounts: new uint256[](3),
+                assetTypes: new uint256[](3)
+            });
+            depositData.assets[0] = address(mockERC721.nft1);
+            depositData.assets[1] = address(mockERC721.nft1);
+            depositData.assets[2] = address(mockERC1155.sft1);
+            depositData.assetIds[0] = erc721Ids[0];
+            depositData.assetIds[1] = erc721Ids[1];
+            depositData.assetIds[2] = 1;
+            depositData.assetAmounts[0] = 1;
+            depositData.assetAmounts[1] = 1;
+            depositData.assetTypes[0] = 2;
+            depositData.assetTypes[1] = 2;
+            depositData.assetTypes[2] = 3;
+
+            address[] memory to = new address[](2);
+            to[0] = address(mockERC721.nft1);
+            to[1] = address(mockERC1155.sft1);
+            bytes[] memory data = new bytes[](2);
+            data[0] = abi.encodeCall(mockERC721.nft1.setApprovalForAll, (address(accountSpot), true));
+            data[1] = abi.encodeCall(mockERC1155.sft1.setApprovalForAll, (address(accountSpot), true));
+
+            IPermit2.PermitBatchTransferFrom memory permit;
+            callData = abi.encode(withdrawData, transferFromOwnerData, permit, "", abi.encode(depositData, to, data));
+        }
+
+        // When: accountOwner calls "flashAction" on the Account.
+        vm.prank(users.accountOwner);
+        accountSpot.flashAction(address(actionTarget), callData);
+
+        // Then: All assets are in the Account.
+        assertEq(mockERC721.nft1.ownerOf(erc721Ids[0]), address(accountSpot));
+        assertEq(mockERC721.nft1.ownerOf(erc721Ids[1]), address(accountSpot));
+        assertEq(mockERC1155.sft1.balanceOf(address(accountSpot), 1), erc1155Amounts[0] + erc1155Amounts[1]);
+    }
+
+    function testFuzz_Success_flashAction_WithdrawNativeToken(
+        uint256 initialBalance,
+        uint256 withdrawAmount,
+        uint256 assetType
+    ) public {
+        // Given: An Account with a balance of the native token.
+        initialBalance = bound(initialBalance, 1, type(uint256).max);
+        vm.deal(address(accountSpot), initialBalance);
+
+        // And: The Action Target can receive the native token.
+        withdrawAmount = bound(withdrawAmount, 1, initialBalance);
+        vm.mockCall(address(actionTarget), withdrawAmount, bytes(""), bytes(""));
+
+        // And: The native token is withdrawn to the Action Target.
+        ActionData memory withdrawData = ActionData({
+            assets: new address[](1),
+            assetIds: new uint256[](1),
+            assetAmounts: new uint256[](1),
+            assetTypes: new uint256[](1)
+        });
+        withdrawData.assetAmounts[0] = withdrawAmount;
+        withdrawData.assetTypes[0] = assetType;
+        ActionData memory emptyData;
+        IPermit2.PermitBatchTransferFrom memory permit;
+        bytes memory callData =
+            abi.encode(withdrawData, emptyData, permit, "", abi.encode(emptyData, new address[](0), new bytes[](0)));
+
+        // When: accountOwner calls "flashAction" on the Account.
+        vm.prank(users.accountOwner);
+        accountSpot.flashAction(address(actionTarget), callData);
+
+        // Then: The native token is transferred to the Action Target.
+        assertEq(address(accountSpot).balance, initialBalance - withdrawAmount);
+        assertEq(address(actionTarget).balance, withdrawAmount);
+    }
+
+    function testFuzz_Success_flashAction_NoAssets(bool isAssetManager, uint32 time) public {
+        // Given: accountOwner can also be one of its own Asset Managers.
+        vm.prank(users.accountOwner);
+        accountSpot.setAssetManager(users.accountOwner, isAssetManager);
+        vm.warp(time);
+
+        // And: No assets are withdrawn, transferred or deposited.
+        ActionData memory noAssets;
+        IPermit2.PermitBatchTransferFrom memory permit;
+        bytes memory callData =
+            abi.encode(noAssets, noAssets, permit, "", abi.encode(noAssets, new address[](0), new bytes[](0)));
+
+        // When: accountOwner calls "flashAction" on the Account.
+        vm.recordLogs();
+        vm.prank(users.accountOwner);
+        accountSpot.flashAction(address(actionTarget), callData);
+
+        // Then: No events are emitted.
+        assertEq(vm.getRecordedLogs().length, 0);
+
+        // And: lastActionTimestamp is updated.
+        assertEq(accountSpot.lastActionTimestamp(), time);
+    }
+
+    function testFuzz_Success_flashAction_ZeroAmounts(
+        uint112 erc20Amount,
+        uint8[2] memory erc721Ids,
+        uint112 erc1155Amount,
+        uint256 nativeAmount,
+        uint256[4] memory assetTypes
+    ) public {
+        // Given: An Account with assets.
+        vm.assume(erc721Ids[0] != erc721Ids[1]);
+        mintDepositAssets(erc20Amount, erc721Ids[0], erc1155Amount, address(accountSpot));
+        vm.deal(address(accountSpot), nativeAmount);
+
+        // And: accountOwner has an ERC721.
+        mintDepositAssets(0, erc721Ids[1], 0, users.accountOwner);
+
+        // And: All withdrawn, transferred and deposited amounts are zero.
+        bytes memory callData;
+        {
+            ActionData memory withdrawData = ActionData({
+                assets: new address[](4),
+                assetIds: new uint256[](4),
+                assetAmounts: new uint256[](4),
+                assetTypes: new uint256[](4)
+            });
+            withdrawData.assets[1] = address(mockERC20.token1);
+            withdrawData.assets[2] = address(mockERC721.nft1);
+            withdrawData.assets[3] = address(mockERC1155.sft1);
+            withdrawData.assetIds[2] = erc721Ids[0];
+            withdrawData.assetIds[3] = 1;
+            for (uint256 i; i < 4; ++i) {
+                withdrawData.assetTypes[i] = assetTypes[i];
+            }
+
+            ActionData memory transferFromOwnerData = ActionData({
+                assets: withdrawData.assets,
+                assetIds: new uint256[](4),
+                assetAmounts: new uint256[](4),
+                assetTypes: withdrawData.assetTypes
+            });
+            transferFromOwnerData.assetIds[2] = erc721Ids[1];
+            transferFromOwnerData.assetIds[3] = 1;
+
+            ActionData memory depositData = ActionData({
+                assets: withdrawData.assets,
+                assetIds: transferFromOwnerData.assetIds,
+                assetAmounts: new uint256[](4),
+                assetTypes: new uint256[](4)
+            });
+
+            IPermit2.PermitBatchTransferFrom memory permit;
+            callData = abi.encode(
+                withdrawData,
+                transferFromOwnerData,
+                permit,
+                "",
+                abi.encode(depositData, new address[](0), new bytes[](0))
+            );
+        }
+
+        // When: accountOwner calls "flashAction" on the Account.
+        vm.prank(users.accountOwner);
+        accountSpot.flashAction(address(actionTarget), callData);
+
+        // Then: No assets are transferred.
+        assertEq(address(accountSpot).balance, nativeAmount);
+        assertEq(mockERC20.token1.balanceOf(address(accountSpot)), erc20Amount);
+        assertEq(mockERC721.nft1.ownerOf(erc721Ids[0]), address(accountSpot));
+        assertEq(mockERC721.nft1.ownerOf(erc721Ids[1]), users.accountOwner);
+        assertEq(mockERC1155.sft1.balanceOf(address(accountSpot), 1), erc1155Amount);
+    }
+
     function testFuzz_Success_flashActionByAssetManager_AssetManager(
         address assetManager,
         uint32 time,
@@ -578,6 +984,43 @@ contract FlashAction_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test, Permit2Fixture 
 
         // And: lastActionTimestamp is updated.
         assertEq(accountSpot.lastActionTimestamp(), time);
+    }
+
+    function testFuzz_Success_flashActionByAssetManager_TransferFromOwner(address assetManager, uint256 amount) public {
+        // Given: An Asset Manager of accountOwner.
+        vm.assume(assetManager != users.accountOwner);
+        vm.prank(users.accountOwner);
+        accountSpot.setAssetManager(assetManager, true);
+
+        // And: accountOwner has an ERC20.
+        mockERC20.token1.mint(users.accountOwner, amount);
+        vm.prank(users.accountOwner);
+        mockERC20.token1.approve(address(accountSpot), amount);
+
+        // And: The Action Target returns the ERC20 it receives.
+        ActionData memory transferData = ActionData({
+            assets: new address[](1),
+            assetIds: new uint256[](1),
+            assetAmounts: new uint256[](1),
+            assetTypes: new uint256[](1)
+        });
+        transferData.assets[0] = address(mockERC20.token1);
+        transferData.assetAmounts[0] = amount;
+        transferData.assetTypes[0] = 1;
+        bytes[] memory data = new bytes[](1);
+        data[0] = abi.encodeCall(mockERC20.token1.approve, (address(accountSpot), amount));
+        ActionData memory emptyData;
+        IPermit2.PermitBatchTransferFrom memory permit;
+        bytes memory callData =
+            abi.encode(emptyData, transferData, permit, "", abi.encode(transferData, transferData.assets, data));
+
+        // When: The Asset Manager calls "flashAction" on the Account.
+        vm.prank(assetManager);
+        accountSpot.flashAction(address(actionTarget), callData);
+
+        // Then: The ERC20 of accountOwner is in the Account.
+        assertEq(mockERC20.token1.balanceOf(address(accountSpot)), amount);
+        assertEq(mockERC20.token1.balanceOf(users.accountOwner), 0);
     }
 
     function testFuzz_Success_flashAction_permit2(

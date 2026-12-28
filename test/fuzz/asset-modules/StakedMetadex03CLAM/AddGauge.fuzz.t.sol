@@ -163,6 +163,34 @@ contract AddGauge_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test
         assertEq(stakedMetadex03CLAM.poolToGauge(address(pool)), address(gauge));
     }
 
+    function testFuzz_Success_addGauge_GaugeOfPoolReplaced(address gaugeNew, int24 tick) public {
+        // Given: A pool of which the gauge is added.
+        // forge-lint: disable-next-item(unsafe-typecast)
+        tick = int24(bound(tick, TickMath.MIN_TICK, TickMath.MAX_TICK - 1));
+        deployAndAddGauge(tick);
+
+        // And: The pool has a new gauge of the GaugeFactory.
+        vm.assume(gaugeNew != address(gauge));
+        stdstore.target(address(pool)).sig("gauge()").checked_write(gaugeNew);
+        vm.mockCall(
+            address(factoryRegistryMetadex03),
+            abi.encodeWithSelector(IFactoryRegistry.gaugeToFactory.selector, gaugeNew),
+            abi.encode(address(metadex03CLGaugeFactory))
+        );
+        vm.mockCall(
+            address(factoryRegistryMetadex03),
+            abi.encodeWithSelector(IFactoryRegistry.gaugeToTarget.selector, gaugeNew),
+            abi.encode(address(pool))
+        );
+
+        // When: The owner adds the new gauge.
+        vm.prank(users.owner);
+        stakedMetadex03CLAM.addGauge(gaugeNew);
+
+        // Then: The new gauge is mapped to the pool.
+        assertEq(stakedMetadex03CLAM.poolToGauge(address(pool)), gaugeNew);
+    }
+
     function testFuzz_Success_addGauge_RewardTokenInPool(bool asToken0, int24 tick) public {
         // Given: A pool of which one token is the Reward Token.
         // forge-lint: disable-next-item(unsafe-typecast)

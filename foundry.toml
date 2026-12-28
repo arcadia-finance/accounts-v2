@@ -7,7 +7,8 @@ optimizer_runs = 200
 auto_detect_solc = true
 isolate = false
 fuzz = { runs = 50, max_test_rejects = 100_000_000}
-no_match_path = "**/{script/,test/fork/}*"
+no_match_path = "**/{script/,test/fork/,test/symbolic/}*"
+skip = ["test/symbolic/**"]
 compilation_restrictions = [
     { paths = "lib/metadex-slipstream/contracts/**", version = "=0.7.6" },
     { paths = "lib/slipstream/contracts/**", version = "=0.7.6" },
@@ -37,13 +38,6 @@ remappings = [
     "lib/v4-periphery:@openzeppelin/=lib/v4-periphery/lib/v4-core/lib/openzeppelin-contracts/",
     "lib/v4-periphery/lib/v4-core:@openzeppelin/=lib/v4-periphery/lib/v4-core/lib/openzeppelin-contracts/",
 ]
-libraries = [
-    "lib/metadex/V3/src/libraries/AllocationLogicLibrary.sol:AllocationLogicLibrary:0x3000000000000000000000000000000000000001",
-    "lib/metadex/V3/src/libraries/LeafAllocationLibrary.sol:LeafAllocationLibrary:0x3000000000000000000000000000000000000002",
-    "lib/metadex/V3/src/libraries/RewardsLogicLibrary.sol:RewardsLogicLibrary:0x3000000000000000000000000000000000000003",
-    "lib/metadex/V3/src/libraries/VotingRewardsFactoryLibrary.sol:VotingRewardsFactoryLibrary:0x3000000000000000000000000000000000000004",
-    "lib/metadex-slipstream/contracts/core/libraries/CLPoolNonSwapPath.sol:CLPoolNonSwapPath:0x3000000000000000000000000000000000000005",
-]
 fs_permissions = [{ access = "read", path = "./out"}, { access = "write", path = "./script/out"}]
 # Transient storage composability warning (known safe pattern in AccountsGuard):
 # - 2394: transient storage cleared at end of call
@@ -65,6 +59,10 @@ ignored_warnings_from = [
     "lib/openzeppelin-contracts-v5/",
     "lib/slipstream/",
 ]
+
+[profile.default.invariant]
+runs = 16
+depth = 32
 
 [fmt]
 bracket_spacing = true
@@ -100,6 +98,7 @@ exclude_lints = [
 ignore = [
     "**/RemoveMerklOperator.fuzz.t.sol",
     "**/SetMerklOperators.fuzz.t.sol",
+    "**/src/asset-modules/UniswapV3/libraries/FullMath.sol",
     # Solc 0.7.6 emits no AST the linter can read, every file below is pinned to that pragma.
     "**/merkl/**/*",
     "**/test/CompilePragma7Dot6.t.sol",
@@ -129,10 +128,41 @@ ignore = [
 fuzz = { runs = 50, max_test_rejects = 100_000_000}
 
 [profile.gh]
+dynamic_test_linking = false
 fuzz = { runs = 200, max_test_rejects = 100_000_000}
+no_match_path = "**/{script/,test/fork/,test/invariant/,test/symbolic/}*"
+skip = ["test/invariant/**", "test/symbolic/**"]
 
 [profile.hf]
+dynamic_test_linking = false
 fuzz = { runs = 2_000, max_test_rejects = 1_000_000_000}
+no_match_path = "**/{script/,test/fork/,test/invariant/,test/symbolic/}*"
+skip = ["test/invariant/**", "test/symbolic/**"]
+
+[profile.pragma]
+out = "out/solar"
+cache_path = "cache/pragma"
+
+[profile.solar]
+solc = "solar"
+out = "out/solar"
+cache_path = "cache/solar"
+skip = [
+    "CompilePragma",
+    "test/utils/fixtures/*/extensions/*.sol",
+    "IMetadex03FactoryRegistry",
+    "MockSwapHook",
+    "QuoterV2Extension",
+    "test/symbolic/**",
+]
+
+[profile.symbolic]
+solc = "solar"
+test = "test/symbolic"
+no_match_path = "**/{script/,test/fork/}*"
+skip = []
+out = "out/symbolic"
+cache_path = "cache/symbolic"
 
 [profile.coverage]
 additional_compiler_profiles = [

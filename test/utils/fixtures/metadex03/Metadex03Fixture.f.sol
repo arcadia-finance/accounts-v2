@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { IFactoryRegistry } from "./interfaces/IFactoryRegistry.sol";
 import { ILeafMessageOrchestrator } from "./interfaces/ILeafMessageOrchestrator.sol";
 import { ILeafVoter } from "./interfaces/ILeafVoter.sol";
@@ -15,6 +16,7 @@ import { IMetadex03V2PoolFactory } from "./interfaces/IMetadex03V2PoolFactory.so
 import { IRootMessageOrchestrator } from "./interfaces/IRootMessageOrchestrator.sol";
 import { IVoter } from "./interfaces/IVoter.sol";
 import { Test } from "../../../../lib/forge-std/src/Test.sol";
+import { Utils } from "../../Utils.sol";
 
 // forge-lint: disable-next-item(reentrancy-no-eth)
 contract Metadex03Fixture is Test {
@@ -25,6 +27,8 @@ contract Metadex03Fixture is Test {
     uint256 internal constant MAX_PIPS = 1_000_000;
 
     uint24 internal constant MAX_WEEKLY_RATE_CHANGE_PIPS = 50_000;
+    uint256 internal constant MINIMUM_K = 10 ** 10;
+    uint256 internal constant MINIMUM_LIQUIDITY = 10 ** 3;
 
     // The slot offset of the ceiling in a ChainState.
     uint256 internal constant CEILING_OFFSET = 2;
@@ -110,8 +114,14 @@ contract Metadex03Fixture is Test {
         _deployMetadex03Libraries();
         root ? _deployMetadex03Root() : _deployMetadex03Leaf();
 
-        votingRewardsFactory =
-            deployCode("VotingRewardsFactory.sol:VotingRewardsFactory", abi.encode(address(leafVoter), address(0)));
+        votingRewardsFactory = Utils.deployBytecode(
+            bytes.concat(
+                Utils.getLinkedBytecode(
+                    "out/VotingRewardsFactory.sol/VotingRewardsFactory.json", VOTING_REWARDS_FACTORY_LIBRARY
+                ),
+                abi.encode(address(leafVoter), address(0))
+            )
+        );
 
         // Assert the FactoryRegistry constructor argument order.
         assertEq(factoryRegistryMetadex03.leafVoter(), address(leafVoter));
@@ -124,7 +134,12 @@ contract Metadex03Fixture is Test {
         deployCodeTo("AllocationLogicLibrary.sol:AllocationLogicLibrary", ALLOCATION_LOGIC_LIBRARY);
         deployCodeTo("LeafAllocationLibrary.sol:LeafAllocationLibrary", LEAF_ALLOCATION_LIBRARY);
         deployCodeTo("RewardsLogicLibrary.sol:RewardsLogicLibrary", REWARDS_LOGIC_LIBRARY);
-        deployCodeTo("VotingRewardsFactoryLibrary.sol:VotingRewardsFactoryLibrary", VOTING_REWARDS_FACTORY_LIBRARY);
+        Utils.deployBytecodeTo(
+            Utils.getLinkedBytecode(
+                "out/VotingRewardsFactoryLibrary.sol/VotingRewardsFactoryLibrary.json", REWARDS_LOGIC_LIBRARY
+            ),
+            VOTING_REWARDS_FACTORY_LIBRARY
+        );
     }
 
     /**
@@ -149,7 +164,14 @@ contract Metadex03Fixture is Test {
             "LeafMessageOrchestrator.sol:LeafMessageOrchestrator",
             abi.encode(predictedVoter, ROOT_CHAIN_ID, address(0), uint256(0))
         );
-        leafVoter = ILeafVoter(deployCode("LeafVoter.sol:LeafVoter", _leafVoterArgs()));
+        leafVoter = ILeafVoter(
+            Utils.deployBytecode(
+                bytes.concat(
+                    Utils.getLinkedBytecode("out/LeafVoter.sol/LeafVoter.json", LEAF_ALLOCATION_LIBRARY),
+                    _leafVoterArgs()
+                )
+            )
+        );
         assertEq(address(leafVoter), predictedVoter);
     }
 
@@ -194,7 +216,14 @@ contract Metadex03Fixture is Test {
             ),
             messageOrchestrator
         );
-        leafVoter = ILeafVoter(deployCode("LeafVoter.sol:LeafVoter", _leafVoterArgs()));
+        leafVoter = ILeafVoter(
+            Utils.deployBytecode(
+                bytes.concat(
+                    Utils.getLinkedBytecode("out/LeafVoter.sol/LeafVoter.json", LEAF_ALLOCATION_LIBRARY),
+                    _leafVoterArgs()
+                )
+            )
+        );
         assertEq(address(leafVoter), predicted.leafVoter);
 
         // Deploy and wire the adapter of the redeem path.
@@ -266,7 +295,11 @@ contract Metadex03Fixture is Test {
         rootToken = deployCode("Token.sol:Token", _tokenArgs(predicted));
         assertEq(rootToken, predicted.token);
         deployCode("Minter.sol:Minter", _minterArgs(predicted));
-        deployCode("Voter.sol:Voter", _voterArgs(predicted));
+        Utils.deployBytecode(
+            bytes.concat(
+                Utils.getLinkedBytecode("out/Voter.sol/Voter.json", ALLOCATION_LOGIC_LIBRARY), _voterArgs(predicted)
+            )
+        );
         deployCode("RootMessageOrchestrator.sol:RootMessageOrchestrator", abi.encode(predicted.voter));
     }
 
@@ -400,6 +433,16 @@ contract Metadex03Fixture is Test {
         pool = IMetadex03V2Pool(poolFactory.createPool(token0, token1));
     }
 
+    function addLiquidityMetadex03(IMetadex03V2Pool pool, uint256 amount0, uint256 amount1, address liquidityProvider)
+        internal
+        returns (uint256 liquidity)
+    {
+        (address token0, address token1) = pool.tokens();
+        deal(token0, address(pool), ERC20(token0).balanceOf(address(pool)) + amount0);
+        deal(token1, address(pool), ERC20(token1).balanceOf(address(pool)) + amount1);
+        liquidity = pool.mint(liquidityProvider);
+    }
+
     // forge-lint: disable-next-item(reentrancy-no-eth)
     function createGaugeMetadex03(address pool) internal returns (IMetadex03V2Gauge gauge) {
         IMetadex03V2GaugeFactory gaugeFactory =
@@ -463,6 +506,12 @@ contract Metadex03Fixture is Test {
     function setChainSuspended(bool suspended) internal {
         vm.prank(metadex03ConfigAdmin);
         leafVoter.setChainStatus(suspended ? ILeafVoter.ChainStatus.Suspended : ILeafVoter.ChainStatus.Active);
+    }
+
+    // forge-lint: disable-next-item(reentrancy-no-eth)
+    function setChainStatus(ILeafVoter.ChainStatus status) internal {
+        vm.prank(metadex03ConfigAdmin);
+        leafVoter.setChainStatus(status);
     }
 
     // forge-lint: disable-next-item(reentrancy-no-eth)

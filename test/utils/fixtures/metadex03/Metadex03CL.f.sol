@@ -37,7 +37,7 @@ contract Metadex03CLFixture is ConcentratedLiquidityFixture, WETH9Fixture, Metad
     INonfungiblePositionManagerExtension internal metadex03PositionManager =
         INonfungiblePositionManagerExtension(0x2000000000000000000000000000000000000003);
 
-    // The address foundry.toml links CLPoolNonSwapPath against.
+    // The address of the linked CLPoolNonSwapPath library.
     address internal constant CL_POOL_NON_SWAP_PATH = 0x3000000000000000000000000000000000000005;
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -51,12 +51,16 @@ contract Metadex03CLFixture is ConcentratedLiquidityFixture, WETH9Fixture, Metad
     function deployMetadex03CL() internal {
         // Deploy CLPool.
         deployCodeTo("CLPoolNonSwapPath.sol:CLPoolNonSwapPath", CL_POOL_NON_SWAP_PATH);
-        bytes memory args = abi.encode();
-        deployCodeTo("Metadex03CLPoolExtension.sol", args, metadex03PoolImplementation);
+        Utils.deployBytecodeTo(
+            Utils.getLinkedBytecode(
+                "out/Metadex03CLPoolExtension.sol/Metadex03CLPoolExtension.json", CL_POOL_NON_SWAP_PATH
+            ),
+            metadex03PoolImplementation
+        );
 
         deployCodeTo("Metadex03CLFactoryExtension.sol", _clFactoryArgsMetadex03CL(), address(metadex03CLFactory));
 
-        args = abi.encode(address(this), address(metadex03CLFactory), address(weth9), address(0), "", "");
+        bytes memory args = abi.encode(address(this), address(metadex03CLFactory), address(weth9), address(0), "", "");
         deployCodeTo("Metadex03NonfungiblePositionManagerExtension.sol", args, address(metadex03PositionManager));
     }
 

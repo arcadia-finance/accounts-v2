@@ -5,14 +5,11 @@
 pragma solidity ^0.8.0;
 
 import { Factory_Fuzz_Test } from "./_Factory.fuzz.t.sol";
-import { Strings } from "../../../src/libraries/Strings.sol";
 
 /**
  * @notice Fuzz tests for the function "setBaseURI" of contract "Factory".
  */
 contract SetBaseURI_Factory_Fuzz_Test is Factory_Fuzz_Test {
-    using Strings for uint256;
-
     /* ///////////////////////////////////////////////////////////////
                               SETUP
     /////////////////////////////////////////////////////////////// */
@@ -42,6 +39,34 @@ contract SetBaseURI_Factory_Fuzz_Test is Factory_Fuzz_Test {
         assertEq(expectedUri, uri);
     }
 
+    function testFuzz_Success_UriOfId_EmptyBaseUri(string calldata uri, uint256 id) public {
+        // Given: The base URI is changed to an empty string.
+        vm.startPrank(users.owner);
+        factory.setBaseURI(uri);
+        factory.setBaseURI("");
+        vm.stopPrank();
+
+        // When: The URI of an id is queried.
+        string memory actualUri = factory.tokenURI(id);
+
+        // Then: The URI is empty.
+        assertEq(actualUri, "");
+    }
+
+    function testFuzz_Success_UriOfId_ZeroId(string calldata uri) public {
+        // Given: The base URI is not empty.
+        vm.assume(bytes(uri).length > 0);
+        vm.prank(users.owner);
+        factory.setBaseURI(uri);
+
+        // When: The URI of id zero is queried.
+        string memory actualUri = factory.tokenURI(0);
+
+        // Then: The URI ends with a zero.
+        // forge-lint: disable-next-item(encode-packed-collision)
+        assertEq(actualUri, string(abi.encodePacked(uri, "0")));
+    }
+
     function testFuzz_Success_UriOfId(string calldata uri, uint256 id) public {
         vm.assume(bytes(uri).length > 0);
         vm.prank(users.owner);
@@ -50,6 +75,6 @@ contract SetBaseURI_Factory_Fuzz_Test is Factory_Fuzz_Test {
         string memory actualUri = factory.tokenURI(id);
 
         // forge-lint: disable-next-item(encode-packed-collision)
-        assertEq(actualUri, string(abi.encodePacked(uri, id.toString())));
+        assertEq(actualUri, string(abi.encodePacked(uri, vm.toString(id))));
     }
 }

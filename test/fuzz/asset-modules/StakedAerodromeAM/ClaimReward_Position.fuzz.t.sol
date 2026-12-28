@@ -110,6 +110,7 @@ contract ClaimReward_Position_StakedAerodromeAM_Fuzz_Test is StakedAerodromeAM_F
     ) public {
         // Given: The position is owned by account_.
         vm.assume(account_ != address(0));
+        vm.assume(account_.code.length == 0);
         stakedAerodromeAM.setOwnerOfPositionId(account_, positionId);
 
         // And: The aeroPool is allowed in the Registry, with its aeroGauge onboarded on the Asset Module.

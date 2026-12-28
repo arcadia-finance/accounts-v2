@@ -123,7 +123,7 @@ contract WithdrawAndClaim_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_F
         uint256 assetId = _stakePosition(position);
         emissionsStaked = bound(emissionsStaked, 2, MAX_BASE_RATE);
         addEmissionsToGauge(address(gauge), emissionsStaked);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 rewardsExpected = stakedMetadex03CLAM.rewardOf(assetId);
         assertGt(rewardsExpected, 0);
 
@@ -160,7 +160,7 @@ contract WithdrawAndClaim_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_F
         uint256 assetId = _stakePosition(position);
         emissionsStaked = bound(emissionsStaked, 2, MIN_REDEEM_AMOUNT - 1);
         addEmissionsToGauge(address(gauge), emissionsStaked);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 ownReward = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId))
             - gauge.deferredEmissions(address(stakedMetadex03CLAM));
         assertGt(ownReward, 0);
@@ -262,7 +262,7 @@ contract WithdrawAndClaim_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_F
         // And: Fresh emissions bring the reward of that position over the redeem floor.
         emissionsSecond = bound(emissionsSecond, MIN_REDEEM_AMOUNT, MAX_BASE_RATE - MIN_REDEEM_AMOUNT);
         addEmissionsToGauge(address(gauge), emissionsSecond);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 ownReward = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId))
             - gauge.deferredEmissions(address(stakedMetadex03CLAM));
         vm.assume(ownReward >= MIN_REDEEM_AMOUNT);

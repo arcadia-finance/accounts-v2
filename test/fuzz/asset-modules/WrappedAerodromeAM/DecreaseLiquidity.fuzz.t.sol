@@ -114,6 +114,7 @@ contract DecreaseLiquidity_WrappedAerodromeAM_Fuzz_Test is WrappedAerodromeAM_Fu
         aeroPool = createPoolAerodrome(address(asset0), address(asset1), stable);
         vm.assume(owner != address(aeroPool));
         vm.assume(owner != aeroPool.poolFees());
+        vm.assume(owner.code.length == 0);
 
         // And: Valid state.
         (poolState, positionState, fee0, fee1) = givenValidAMState(poolState, positionState, fee0, fee1);
@@ -207,6 +208,7 @@ contract DecreaseLiquidity_WrappedAerodromeAM_Fuzz_Test is WrappedAerodromeAM_Fu
         aeroPool = createPoolAerodrome(address(asset0), address(asset1), stable);
         vm.assume(owner != address(aeroPool));
         vm.assume(owner != aeroPool.poolFees());
+        vm.assume(owner.code.length == 0);
 
         // And: Valid state.
         poolState.totalWrapped = uint128(bound(poolState.totalWrapped, 2, type(uint128).max));

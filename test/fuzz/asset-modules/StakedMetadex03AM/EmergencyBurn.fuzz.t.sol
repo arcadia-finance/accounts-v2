@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { IMetadex03V2Gauge } from "../../../utils/fixtures/metadex03/interfaces/IMetadex03V2Gauge.sol";
 import { StakedMetadex03AM } from "../../../../src/asset-modules/Metadex03/StakedMetadex03AM.sol";
 import { StakedMetadex03AM_Fuzz_Test, StakingAM, ERC20Mock } from "./_StakedMetadex03AM.fuzz.t.sol";
@@ -79,6 +80,7 @@ contract EmergencyBurn_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Tes
         vm.assume(account_ != metadex03Pool.poolFees());
         vm.assume(account_ != address(metadex03Gauge));
         vm.assume(account_ != address(leafVoter));
+        vm.assume(account_.code.length == 0);
 
         // And: Valid state is persisted for a non-zero position.
         givenValidStakingAMStateMetadex03(assetState, positionState, surplusState);
@@ -164,6 +166,7 @@ contract EmergencyBurn_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Tes
         vm.assume(account_ != metadex03Pool.poolFees());
         vm.assume(account_ != address(metadex03Gauge));
         vm.assume(account_ != address(leafVoter));
+        vm.assume(account_.code.length == 0);
 
         // And: Valid state with a zero credited reward is persisted for a non-zero position.
         givenValidStakingAMStateMetadex03(assetState, positionState, surplusState);
@@ -182,8 +185,9 @@ contract EmergencyBurn_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Tes
         metadex03GaugeFactory.setEmergencyWithdrawEnabled(true);
 
         // When: The Account burns the position.
-        // Then: The liquidity is decreased.
+        // Then: The liquidity is decreased without a transfer of reward tokens.
         vm.startPrank(account_);
+        vm.expectCall(receiptToken, abi.encodeWithSelector(ERC20.transfer.selector), 0);
         vm.expectEmit(true, true, true, true, address(stakedMetadex03AM));
         emit StakingAM.LiquidityDecreased(positionId, address(metadex03Pool), positionState.amountStaked);
         uint256 rewards = stakedMetadex03AM.emergencyBurn(positionId);
@@ -302,6 +306,7 @@ contract EmergencyBurn_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Tes
         vm.assume(account_ != metadex03Pool.poolFees());
         vm.assume(account_ != address(metadex03Gauge));
         vm.assume(account_ != address(leafVoter));
+        vm.assume(account_.code.length == 0);
 
         // And: Valid state with a non-zero credited reward is persisted for a non-zero position.
         givenValidStakingAMStateMetadex03(assetState, positionState, surplusState);

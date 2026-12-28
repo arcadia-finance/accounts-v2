@@ -1,0 +1,9 @@
+# AbstractDerivedAM.processDirectWithdrawal
+
+Code: `src/asset-modules/abstracts/AbstractDerivedAM.sol` `processDirectWithdrawal` (:304-317). Any caller, creditor, asset, id, amount and stored words. `_processDeposit` and `_processWithdrawal` answer any words or revert in these proofs, through an override of the harness. Their own claims are in [_processDeposit.md](_processDeposit.md) and [_processWithdrawal.md](_processWithdrawal.md). The last row runs the real `_processWithdrawal`. No module in src has more than three underlying assets.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| it reverts with `OnlyRegistry`, then for an amount of 2^255 (a panic), then as `_getAndUpdateExposureAsset` for `-int256(amount)`, then as `_processWithdrawal`, and for no other reason | proven | test/symbolic/asset-modules/AbstractDerivedAM.symbolic.t.sol:640 `prove_processDirectWithdrawal_ProcessesTheExposureLessTheAmount` |
+| for every amount below 2^255, it else stores `lastExposureAsset - amount`, or zero when that is negative, and calls `_processWithdrawal` with it | proven | test/symbolic/asset-modules/AbstractDerivedAM.symbolic.t.sol:640 `prove_processDirectWithdrawal_ProcessesTheExposureLessTheAmount` |
+| for up to three underlying assets, with last exposures below 2^255, a withdrawal of the whole exposure or more, below 2^255, passes and leaves `lastExposureAsset`, `lastUsdExposureAsset` and every `lastExposureAssetToUnderlyingAsset` at zero, whatever the prices and the stored USD exposures are | proven | test/symbolic/asset-modules/AbstractDerivedAM.symbolic.t.sol:754 `prove_processDirectWithdrawal_OfTheWholeExposureLeavesNoExposure`, given that the module has no underlying amounts at an exposure of zero and that the registry answers a USD exposure of zero for them. Both hold by reading ([Registry/invariants.md](../Registry/invariants.md), round trip) |

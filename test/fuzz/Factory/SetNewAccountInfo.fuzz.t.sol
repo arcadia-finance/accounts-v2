@@ -70,7 +70,7 @@ contract SetNewAccountInfo_Factory_Fuzz_Test is Factory_Fuzz_Test {
         vm.assume(logic != address(factory));
         vm.assume(logic != address(registry));
         vm.assume(logic != address(vm));
-        vm.assume(logic != address(accountV3Logic));
+        vm.assume(logic != address(accountV5Logic));
         vm.assume(logic != address(account));
         vm.assume(logic != address(sequencerUptimeOracle));
         vm.assume(logic != address(accountVarVersion));
@@ -106,6 +106,18 @@ contract SetNewAccountInfo_Factory_Fuzz_Test is Factory_Fuzz_Test {
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_setNewAccountInfo_NotNextAccountVersion(uint16 accountVersion) public {
+        // Given: An implementation with a version that is not the next version.
+        vm.assume(accountVersion != factory.latestAccountVersion() + 1);
+        accountVarVersion.setAccountVersion(accountVersion);
+
+        // When: The owner sets the implementation as new Account version.
+        // Then: It reverts.
+        vm.prank(users.owner);
+        vm.expectRevert(FactoryErrors.VersionMismatch.selector);
+        factory.setNewAccountInfo(address(registry), address(accountVarVersion), Constants.ROOT, "");
+    }
+
     function testFuzz_Revert_setNewAccountInfo_InvalidAccountFactory(address nonFactory) public {
         vm.assume(nonFactory != address(factory));
 
@@ -119,7 +131,7 @@ contract SetNewAccountInfo_Factory_Fuzz_Test is Factory_Fuzz_Test {
     function testFuzz_Revert_setNewAccountInfo_InvalidRegistryFactory(address nonFactory) public {
         vm.assume(nonFactory != address(factory));
 
-        AccountLogicMock account_ = new AccountLogicMock(factory.latestAccountVersion() + 1, nonFactory);
+        AccountLogicMock account_ = new AccountLogicMock(factory.latestAccountVersion() + 1, address(factory));
         RegistryL2 badRegistry = new RegistryL2(users.owner, nonFactory, address(sequencerUptimeOracle));
 
         vm.prank(users.owner);
@@ -127,12 +139,49 @@ contract SetNewAccountInfo_Factory_Fuzz_Test is Factory_Fuzz_Test {
         factory.setNewAccountInfo(address(badRegistry), address(account_), Constants.ROOT, "");
     }
 
+    function testFuzz_Revert_setNewAccountInfo_NonContractRegistry(address registry_, bytes32 versionRoot) public {
+        // Given: A Registry without code.
+        vm.assume(registry_.code.length == 0);
+        vm.assume(!isPrecompile(registry_));
+        vm.assume(versionRoot != bytes32(0));
+        accountVarVersion.setAccountVersion(factory.latestAccountVersion() + 1);
+
+        // When: The owner sets a new Account version with the Registry.
+        // Then: It reverts.
+        vm.prank(users.owner);
+        vm.expectRevert(bytes(""));
+        factory.setNewAccountInfo(registry_, address(accountVarVersion), versionRoot, "");
+    }
+
+    function testFuzz_Success_setNewAccountInfo_FirstVersion(bytes32 versionRoot, bytes calldata data) public {
+        // Given: A Factory without Account versions.
+        vm.assume(versionRoot != bytes32(0));
+        Factory factory_ = new Factory(users.owner);
+        accountVarVersion.setFactory(address(factory_));
+        registry2 = new RegistryL2Extension(users.owner, address(factory_), address(sequencerUptimeOracle));
+
+        // When: The owner sets the first Account version.
+        // Then: The correct event is emitted.
+        vm.prank(users.owner);
+        vm.expectEmit(address(factory_));
+        emit Factory.AccountVersionAdded(1, address(registry2), address(accountVarVersion));
+        factory_.setNewAccountInfo(address(registry2), address(accountVarVersion), versionRoot, data);
+
+        // And: The version is stored.
+        assertEq(factory_.latestAccountVersion(), 1);
+        assertEq(factory_.versionRoot(), versionRoot);
+        (address registry_, address implementation, bytes memory data_) = factory_.versionInformation(1);
+        assertEq(registry_, address(registry2));
+        assertEq(implementation, address(accountVarVersion));
+        assertEq(data_, data);
+    }
+
     function testFuzz_Success_setNewAccountInfo(address logic, bytes calldata data) public {
         vm.assume(!isPrecompile(logic));
         vm.assume(logic != address(factory));
         vm.assume(logic != address(registry));
         vm.assume(logic != address(vm));
-        vm.assume(logic != address(accountV3Logic));
+        vm.assume(logic != address(accountV5Logic));
         vm.assume(logic != address(account));
         vm.assume(logic != address(sequencerUptimeOracle));
         vm.assume(logic != address(accountVarVersion));

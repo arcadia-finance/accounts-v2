@@ -48,6 +48,7 @@ contract ClaimReward_AbstractStakingAM_Fuzz_Test is AbstractStakingAM_Fuzz_Test 
     ) public {
         // Given : account_ != zero address
         vm.assume(account_ != address(0));
+        vm.assume(account_.code.length == 0);
 
         // Given : owner of ERC721 positionId is Account
         stakingAM.setOwnerOfPositionId(account_, positionId);
@@ -122,6 +123,7 @@ contract ClaimReward_AbstractStakingAM_Fuzz_Test is AbstractStakingAM_Fuzz_Test 
     ) public {
         // Given : account_ != zero address
         vm.assume(account_ != address(0));
+        vm.assume(account_.code.length == 0);
 
         // Given : owner of ERC721 positionId is Account
         stakingAM.setOwnerOfPositionId(account_, positionId);

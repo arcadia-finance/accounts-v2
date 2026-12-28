@@ -45,6 +45,23 @@ contract RemoveAssetManager_AccountV4_Fuzz_Test is AccountV4_Fuzz_Test {
         accountSpot.removeAssetManager(assetManager_);
     }
 
+    function testFuzz_Success_removeAssetManager_Paused(address msgSender, address assetManager_) public {
+        // Given: An Asset Manager is set.
+        vm.prank(msgSender);
+        accountSpot.setAssetManager(assetManager_, true);
+
+        // And: The Accounts Guard is paused.
+        vm.prank(users.owner);
+        accountsGuard.setPauseFlag(true);
+
+        // When: msgSender calls "removeAssetManager" on the Account.
+        vm.prank(msgSender);
+        accountSpot.removeAssetManager(assetManager_);
+
+        // Then: The Asset Manager is removed.
+        assertFalse(accountSpot.isAssetManager(msgSender, assetManager_));
+    }
+
     function testFuzz_Success_removeAssetManager(address msgSender, bool currentStatus) public {
         // Given : Initial state.
         address[] memory assetManagers = new address[](1);

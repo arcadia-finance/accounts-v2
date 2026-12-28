@@ -22,9 +22,6 @@ abstract contract AerodromePoolAM_Fuzz_Test is Fuzz_Test, AerodromeFixture {
                             CONSTANTS
     /////////////////////////////////////////////////////////////// */
 
-    uint256 internal constant MINIMUM_LIQUIDITY = 10 ** 3;
-    uint256 internal constant MINIMUM_K = 10 ** 10;
-
     /*////////////////////////////////////////////////////////////////
                             VARIABLES
     /////////////////////////////////////////////////////////////// */

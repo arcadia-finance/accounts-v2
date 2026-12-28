@@ -21,9 +21,6 @@ abstract contract Metadex03PoolAM_Fuzz_Test is Fuzz_Test, Metadex03Fixture {
                             CONSTANTS
     /////////////////////////////////////////////////////////////// */
 
-    uint256 internal constant MINIMUM_LIQUIDITY = 10 ** 3;
-    uint256 internal constant MINIMUM_K = 10 ** 10;
-
     /*////////////////////////////////////////////////////////////////
                             VARIABLES
     /////////////////////////////////////////////////////////////// */
@@ -191,6 +188,40 @@ abstract contract Metadex03PoolAM_Fuzz_Test is Fuzz_Test, Metadex03Fixture {
             bound(testVars.assetAmount, 0, FixedPointMathLib.sqrt(testVars.reserve0 * testVars.reserve1));
 
         testVars_ = testVars;
+    }
+
+    function stageBalancedVolatilePool(TestVariables memory testVars)
+        internal
+        returns (TestVariables memory testVars_)
+    {
+        // Stages a volatile pool of the asset module, both reserves are worth the same and all exposures fit uint112.
+        testVars.stable = false;
+        testVars.decimals0 = bound(testVars.decimals0, 0, 18);
+        testVars.decimals1 = bound(testVars.decimals1, 0, 18);
+        uint256 unit0 = 10 ** (18 - testVars.decimals0);
+        uint256 unit1 = 10 ** (18 - testVars.decimals1);
+        testVars.priceToken0 = bound(testVars.priceToken0, 1, type(uint112).max / 2 / unit0);
+        uint256 rate0 = testVars.priceToken0 * unit0;
+        uint256 maxRate1 = uint256(type(uint112).max) * 1e18 / 2 / rate0;
+        if (maxRate1 > type(uint112).max) maxRate1 = type(uint112).max;
+        testVars.priceToken1 = bound(testVars.priceToken1, 1, maxRate1 / unit1);
+        uint256 rate1 = testVars.priceToken1 * unit1;
+
+        uint256 maxFactor = uint256(type(uint112).max) * 1e18 / 2 / (rate0 * rate1);
+        if (maxFactor > type(uint112).max / rate0) maxFactor = type(uint112).max / rate0;
+        if (maxFactor > type(uint112).max / rate1) maxFactor = type(uint112).max / rate1;
+        uint256 minFactor = (2 * MINIMUM_LIQUIDITY - 1) / FixedPointMathLib.sqrt(rate0 * rate1) + 1;
+        uint256 factor = bound(testVars.reserve0, minFactor, maxFactor);
+        testVars.reserve0 = factor * rate1;
+        testVars.reserve1 = factor * rate0;
+
+        testVars_ = initAndSetValidStateInPoolFixture(testVars);
+        testVars_.assetAmount = bound(testVars_.assetAmount, 0, testVars_.liquidityAmount);
+
+        vm.prank(users.owner);
+        metadex03PoolAM.addAsset(address(metadex03Pool));
+        vm.prank(users.riskManager);
+        registry.setRiskParametersOfDerivedAM(address(creditorUsd), address(metadex03PoolAM), type(uint112).max, 100);
     }
 
     function convertToDecimals(uint256 amount, uint256 assetDecimals, uint256 assetToDecimals)

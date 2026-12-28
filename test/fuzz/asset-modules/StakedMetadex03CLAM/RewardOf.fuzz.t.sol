@@ -6,6 +6,7 @@ pragma solidity ^0.8.0;
 
 import { FixedPoint128 } from "../../../../src/asset-modules/UniswapV3/libraries/FixedPoint128.sol";
 import { FullMath } from "../../../../src/asset-modules/UniswapV3/libraries/FullMath.sol";
+import { ILeafVoter } from "../../../utils/fixtures/metadex03/interfaces/ILeafVoter.sol";
 import { StakedMetadex03CLAM_Fuzz_Test } from "./_StakedMetadex03CLAM.fuzz.t.sol";
 import { StakedSlipstreamAM } from "../../../../src/asset-modules/Slipstream/StakedSlipstreamAM.sol";
 import { StdStorage, stdStorage } from "../../../../lib/forge-std/src/Test.sol";
@@ -29,6 +30,34 @@ contract RewardOf_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+
+    function testFuzz_Revert_rewardOf_NonExistingId(uint256 positionId) public {
+        // Given: No position is staked.
+
+        // When: The reward of the position is read.
+        // Then: It reverts.
+        vm.expectRevert(bytes(""));
+        stakedMetadex03CLAM.rewardOf(positionId);
+    }
+
+    function testFuzz_Success_rewardOf_Leaf_ChainPaused(
+        StakedSlipstreamAM.PositionState memory position,
+        uint256 emissions,
+        int24 tick
+    ) public {
+        // Given: A staked position whose emissions exceed the wei its share can round away.
+        emissions = bound(emissions, 2, MAX_BASE_RATE);
+        uint256 assetId = _initStakedPositionWithEarned(position, emissions, tick);
+        uint256 earned = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId));
+        assertGt(earned, 0);
+
+        // And: The chain is paused.
+        setChainStatus(ILeafVoter.ChainStatus.Paused);
+
+        // When: The reward of the position is read.
+        // Then: Nothing is credited, a claim could not deliver it.
+        assertEq(stakedMetadex03CLAM.rewardOf(assetId), 0);
+    }
 
     function testFuzz_Success_rewardOf_Leaf_ChainSuspended(
         StakedSlipstreamAM.PositionState memory position,
@@ -106,6 +135,25 @@ contract RewardOf_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test
 
         // Then: The share of the position in the reward growth since it was staked is returned.
         assertEq(rewards, _earned(position, rewardGrowthGlobalX128Last, rewardGrowthGlobalX128Current));
+    }
+
+    function testFuzz_Success_rewardOf_Leaf_ChainSunset(
+        StakedSlipstreamAM.PositionState memory position,
+        uint256 emissions,
+        int24 tick
+    ) public {
+        // Given: A staked position whose emissions exceed the wei its share can round away.
+        emissions = bound(emissions, 2, MAX_BASE_RATE);
+        uint256 assetId = _initStakedPositionWithEarned(position, emissions, tick);
+        uint256 earned = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId));
+        assertGt(earned, 0);
+
+        // And: The chain is sunset.
+        setChainStatus(ILeafVoter.ChainStatus.Sunset);
+
+        // When: The reward of the position is read.
+        // Then: The earned emissions are still credited.
+        assertEq(stakedMetadex03CLAM.rewardOf(assetId), earned);
     }
 
     function testFuzz_Success_rewardOf_Root_AboveMinRedeemAmount(
@@ -246,7 +294,7 @@ contract RewardOf_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test
         uint256 assetId = _stakePosition(position);
         emissionsStaked = bound(emissionsStaked, 2, MIN_REDEEM_AMOUNT - 1);
         addEmissionsToGauge(address(gauge), emissionsStaked);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
 
         // And: The gross earned amount, which the gauge reports including the deferred emissions, clears the floor.
         uint256 gross = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId));
@@ -280,7 +328,7 @@ contract RewardOf_StakedMetadex03CLAM_Fuzz_Test is StakedMetadex03CLAM_Fuzz_Test
         // And: The position accrues less than the floor, but enough to release the held amount.
         emissionsStaked = bound(emissionsStaked, MIN_REDEEM_AMOUNT - held + 2, MIN_REDEEM_AMOUNT - 1);
         addEmissionsToGauge(address(gauge), emissionsStaked);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         uint256 own = gauge.earned(address(stakedMetadex03CLAM), stakedMetadex03CLAM.asSingleton(assetId));
         vm.assume(own < MIN_REDEEM_AMOUNT && own + held >= MIN_REDEEM_AMOUNT);
 

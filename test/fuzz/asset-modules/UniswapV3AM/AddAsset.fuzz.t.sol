@@ -41,6 +41,33 @@ contract AddAsset_UniswapV3AM_Fuzz_Test is UniswapV3AM_Fuzz_Test {
         vm.stopPrank();
     }
 
+    function testFuzz_Revert_addAsset_UnknownId(uint96 tokenId) public {
+        // Given: No position is minted.
+        deployUniswapV3AM(address(nonfungiblePositionManager));
+
+        // When: The position is added to the asset module.
+        // Then: It reverts in the position manager.
+        vm.expectRevert("Invalid token ID");
+        uniV3AM.addAsset(tokenId);
+    }
+
+    function testFuzz_Revert_addAsset_BurnedId(uint128 liquidity, int24 tickLower, int24 tickUpper) public {
+        // Given: A position with liquidity.
+        deployUniswapV3AM(address(nonfungiblePositionManager));
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, poolStable1Stable2.maxLiquidityPerTick()));
+        (uint256 tokenId,,) =
+            addLiquidityUniV3(poolStable1Stable2, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+
+        // And: The position is burned.
+        burnPosition(tokenId);
+
+        // When: The position is added to the asset module.
+        // Then: It reverts in the position manager.
+        vm.expectRevert("Invalid token ID");
+        uniV3AM.addAsset(tokenId);
+    }
+
     function testFuzz_Revert_addAsset_ZeroLiquidity(
         uint96 tokenId,
         NonfungiblePositionManagerMock.Position memory position

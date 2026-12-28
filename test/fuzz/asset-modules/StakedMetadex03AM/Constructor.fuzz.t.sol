@@ -123,6 +123,18 @@ contract Constructor_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Test 
         );
     }
 
+    function testFuzz_Revert_constructor_RecipientNotValid_AssetModule(address owner_, address registry_) public {
+        // Given: The recipient is the address the Asset Module will be deployed at.
+        address recipient = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+
+        // When: The Asset Module is deployed.
+        // Then: It reverts.
+        vm.expectRevert(StakingAM.RecipientNotValid.selector);
+        new StakedMetadex03AM(
+            owner_, registry_, address(metadex03StableGaugeFactory), address(metadex03GaugeFactory), recipient
+        );
+    }
+
     function testFuzz_Success_constructor_Leaf(address owner_, address registry_) public {
         // Given: The protocol is staged on the leaf chain.
 

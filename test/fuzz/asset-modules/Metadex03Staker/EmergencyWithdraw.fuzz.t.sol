@@ -7,6 +7,7 @@ pragma solidity ^0.8.0;
 import { IMetadex03V2Gauge } from "../../../utils/fixtures/metadex03/interfaces/IMetadex03V2Gauge.sol";
 import { Metadex03Staker } from "../../../../src/asset-modules/Metadex03/Metadex03Staker.sol";
 import { Metadex03Staker_Fuzz_Test } from "./_Metadex03Staker.fuzz.t.sol";
+import { stdError } from "../../../../lib/forge-std/src/StdError.sol";
 
 /**
  * @notice Fuzz tests for the function "emergencyWithdraw" of contract "Metadex03Staker".
@@ -76,10 +77,45 @@ contract EmergencyWithdraw_Metadex03Staker_Fuzz_Test is Metadex03Staker_Fuzz_Tes
         staker.emergencyWithdraw(address(metadex03Gauge), address(metadex03Pool), amount);
     }
 
+    function testFuzz_Revert_emergencyWithdraw_AmountAboveStake(
+        address assetModule,
+        uint256 staked,
+        uint256 stakedOther,
+        uint256 amount
+    ) public {
+        // Given: A staker deployed and initialized by a non-zero Asset Module.
+        vm.assume(assetModule != address(0));
+        vm.prank(assetModule);
+        Metadex03Staker staker = new Metadex03Staker();
+        vm.prank(assetModule);
+        staker.initialize(address(metadex03Gauge), address(metadex03Pool));
+
+        // And: The staker and another account staked an LP balance in the gauge.
+        staked = bound(staked, 1, type(uint256).max - 1);
+        deal(address(metadex03Pool), address(staker), staked);
+        vm.prank(assetModule);
+        staker.deposit(address(metadex03Gauge), staked);
+        stakedOther = bound(stakedOther, 0, type(uint256).max - staked);
+        if (stakedOther > 0) depositInGauge(address(metadex03Gauge), users.liquidityProvider, stakedOther);
+
+        // And: The amount withdrawn is above the stake of the staker.
+        amount = bound(amount, staked + 1, type(uint256).max);
+
+        // And: The gauge factory enables emergency withdrawals.
+        metadex03GaugeFactory.setEmergencyWithdrawEnabled(true);
+
+        // When: The Asset Module withdraws through the staker.
+        // Then: It reverts.
+        vm.prank(assetModule);
+        vm.expectRevert(stdError.arithmeticError);
+        staker.emergencyWithdraw(address(metadex03Gauge), address(metadex03Pool), amount);
+    }
+
     function testFuzz_Success_emergencyWithdraw(address assetModule, uint256 staked, uint256 amount) public {
         // Given: A staker deployed and initialized by a non-zero Asset Module, not the gauge.
         vm.assume(assetModule != address(0));
         vm.assume(assetModule != address(metadex03Gauge));
+        vm.assume(assetModule.code.length == 0);
         vm.prank(assetModule);
         Metadex03Staker staker = new Metadex03Staker();
         vm.prank(assetModule);

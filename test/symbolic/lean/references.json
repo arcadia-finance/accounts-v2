@@ -1,0 +1,1638 @@
+{
+  "AccountV5Assets.lean": {
+    "definitions": "67609a55",
+    "statements": "653a6462",
+    "prove_deposit_StoresAnERC20Once": "511007b0",
+    "prove_deposit_StoresAnERC721": "2b054304",
+    "prove_deposit_StoresAnERC1155Once": "69cedee6",
+    "prove_withdraw_RemovesAnERC20FromAnyPlaceOfItsList": "59997390",
+    "prove_withdraw_RemovesAnERC721FromAnyPlaceOfItsList": "2850ccea",
+    "prove_withdraw_RemovesAnERC1155FromAnyPlaceOfItsList": "682e2565",
+    "prove_withdraw_RevertsForAnERC721ThatIsNotInItsList": "642bc78b"
+  },
+  "AccountV5Deposit.lean": {
+    "definitions": "8a112a2c",
+    "statements": "3fef2bd8",
+    "prove_deposit_StoresAnERC20Once": "511007b0",
+    "prove_deposit_StoresAnERC721": "2b054304",
+    "prove_deposit_StoresAnERC1155Once": "69cedee6",
+    "src/accounts/AccountV5.sol:1467-1516": "82d5fb0a"
+  },
+  "AssetValuationLib.lean": {
+    "definitions": "713bd619",
+    "statements": "c965bf21",
+    "prove_calculateCollateralValue_IsTheSumOfTheProductsOverTenThousandOrPanicsOnOverflow": "71d14004",
+    "prove_calculateLiquidationValue_IsTheSumOfTheProductsOverTenThousandOrPanicsOnOverflow": "176f8d4e",
+    "src/libraries/AssetValuationLib.sol:43-45": "192d1a29",
+    "src/libraries/AssetValuationLib.sol:59-61": "ece1f490",
+    "src/libraries/AssetValuationLib.sol:46-46": "67686669",
+    "src/libraries/AssetValuationLib.sol:62-62": "ef9f40d3"
+  },
+  "Cbrt.lean": {
+    "definitions": "67d35e19",
+    "statements": "ed0c2671",
+    "prove_binding_cbrt": "1d354a9d",
+    "lib/solady/src/utils/FixedPointMathLib.sol:836-857": "32ccb46e",
+    "test/symbolic/libraries/CbrtSteps.sol": "e5f19403"
+  },
+  "CbrtWad.lean": {
+    "definitions": "d589d161",
+    "statements": "5862dae7",
+    "prove_binding_cbrtWad": "7b79cd13",
+    "lib/solady/src/utils/FixedPointMathLib.sol:875-899": "e9b8359a",
+    "test/symbolic/libraries/CbrtSteps.sol": "e5f19403"
+  },
+  "Evm.lean": {
+    "definitions": "858d2c3a",
+    "statements": "1da7d05b"
+  },
+  "Exposure.lean": {
+    "definitions": "322c8ab6",
+    "statements": "ff36721b",
+    "prove_processDirectDeposit_PassesOnlyBelowMaxExposureAndAddsTheAmount": "a70a8704",
+    "prove_processDirectWithdrawal_NeverRevertsAndSubtractsTheAmountDownToZero": "e69c8d50",
+    "prove_processIndirectDeposit_PassesOnlyBelowMaxExposureAndAddsTheDelta": "f226fbf7",
+    "prove_processIndirectWithdrawal_IsNotBlockedByMaxExposureAndAddsTheDelta": "3a627305",
+    "prove_getAndUpdateExposureAsset_AddsTheDeltaDownToZeroAndFitsUint112": "3b5c0d41",
+    "prove_processDeposit_SyncsEveryExposureAndPassesOnlyBelowMaxUsdExposureProtocol": "53cb61ce",
+    "prove_processWithdrawal_SyncsEveryExposureAndIsNotBlockedByMaxUsdExposureProtocol": "b01001d7"
+  },
+  "Factors.lean": {
+    "definitions": "b2905636",
+    "statements": "4ef4e117",
+    "src/asset-modules/UniswapV3/UniswapV3AM.sol:471-480": "1ed03603",
+    "src/asset-modules/UniswapV4/DefaultUniswapV4AM.sol:415-424": "1ed03603",
+    "src/asset-modules/Slipstream/SlipstreamAM.sol:471-480": "1ed03603",
+    "src/asset-modules/Aerodrome-Finance/AerodromePoolAM.sol:447-456": "1ed03603",
+    "src/asset-modules/Stargate-Finance/StargateAM.sol:223-226": "c59163b1",
+    "src/asset-modules/abstracts/AbstractStakingAM.sol:275-293": "526cefbf",
+    "src/asset-modules/Aerodrome-Finance/WrappedAerodromeAM.sol:273-295": "b67787c4",
+    "src/asset-modules/Slipstream/StakedSlipstreamAM.sol:387-408": "baf51e95"
+  },
+  "Factory.lean": {
+    "definitions": "bf5d7593",
+    "statements": "d3769a2a",
+    "prove_tokenURI_IsTheBaseURIAndTheDecimalsOfTheId": "69115c2a",
+    "prove_upgradeAccountVersion_AcceptsTheRootOfAPathOfOneNode": "4f4d3ff7",
+    "prove_upgradeAccountVersion_AcceptsTheRootOfAPathOfTwoNodes": "9614eea8",
+    "prove_upgradeAccountVersion_AcceptsOneVersionRootForAPathOfOneNode": "1b6c6fe3",
+    "prove_upgradeAccountVersion_AcceptsOneVersionRootForAPathOfTwoNodes": "bdfe80a8",
+    "src/libraries/Strings.sol:8-29": "89af99a5",
+    "lib/solmate/src/utils/MerkleProofLib.sol:8-47": "aaca5016"
+  },
+  "FullMulDiv.lean": {
+    "definitions": "42ab4c95",
+    "statements": "7d42d73d",
+    "prove_binding_fullMulDivUnchecked": "08fad580",
+    "lib/solady/src/utils/FixedPointMathLib.sol:521-545": "96a27308",
+    "test/symbolic/libraries/CbrtSteps.sol": "e5f19403"
+  },
+  "PositionValue.lean": {
+    "definitions": "7d50e5d8",
+    "statements": "84b5a312",
+    "src/asset-modules/UniswapV3/libraries/LiquidityAmounts.sol:17-29": "b78dce1d",
+    "src/asset-modules/UniswapV3/libraries/LiquidityAmounts.sol:36-46": "3db2cc35",
+    "src/asset-modules/UniswapV3/UniswapV3AM.sol:271-286": "51cd0ea4",
+    "src/asset-modules/Slipstream/SlipstreamAM.sol:271-286": "51cd0ea4",
+    "src/asset-modules/UniswapV4/DefaultUniswapV4AM.sol:258-274": "586cb719",
+    "src/asset-modules/Aerodrome-Finance/AerodromePoolAM.sol:246-266": "fdf5ddd0",
+    "src/asset-modules/Aerodrome-Finance/AerodromePoolAM.sol:302-373": "6a902c69"
+  },
+  "Registry.lean": {
+    "definitions": "b61f76d7",
+    "statements": "5d235442",
+    "prove_getValuesInUsd_ReturnsTheValuesOfTheAssetModulesMinusMinUsdValueDownToZero": "7665a287",
+    "prove_getTotalValue_IsTheSumOfTheValuesInUsdInTheNumeraire": "fcf1c4b4",
+    "prove_getCollateralValue_IsTheSumOfTheValuesInUsdTimesTheirCollateralFactorsInTheNumeraire": "a4dbecdf",
+    "prove_getLiquidationValue_IsTheSumOfTheValuesInUsdTimesTheirLiquidationFactorsInTheNumeraire": "1dcf6b61",
+    "src/registries/RegistryL1.sol:594-618": "2e91d16c",
+    "src/registries/RegistryL1.sol:671-776": "c0b41182",
+    "src/registries/RegistryL2.sol:671-695": "29c3c9c0",
+    "src/registries/RegistryL2.sol:749-857": "c0b41182"
+  },
+  "Sqrt.lean": {
+    "definitions": "7391b753",
+    "statements": "8c24d513",
+    "prove_binding_sqrt": "c16eb322",
+    "lib/solmate/src/utils/FixedPointMathLib.sol:164-226": "aee42e1e",
+    "test/symbolic/libraries/SqrtSteps.sol": "65806b75"
+  },
+  "StakedPositions.lean": {
+    "definitions": "c61918e1",
+    "statements": "b57c720b",
+    "src/asset-modules/abstracts/AbstractStakingAM.sol:306-576": "7f426e00",
+    "src/asset-modules/Metadex03/StakedMetadex03AM.sol:312-339": "ae4ab0d6",
+    "test/symbolic/asset-modules/StakedMetadex03AM": "47d0f85a"
+  },
+  "StakedRewards.lean": {
+    "definitions": "99d08b1c",
+    "statements": "f71946b9",
+    "prove_claimReward_PaysWhatRewardOfReturnsBeforeIt": "82552e94",
+    "prove_burn_SucceedsInEveryStatusOfTheChainAndPaysOnlyTheEmissionsOfThePosition": "578b5edd",
+    "src/asset-modules/Slipstream/StakedSlipstreamAM.sol:422-631": "a5a8f529"
+  },
+  "Sums.lean": {
+    "definitions": "e3b0c442",
+    "statements": "cd1271a8"
+  },
+  "UsdExposure.lean": {
+    "definitions": "1f01e529",
+    "statements": "9eb09a29",
+    "prove_processDeposit_SyncsEveryExposureAndPassesOnlyBelowMaxUsdExposureProtocol": "53cb61ce",
+    "prove_processWithdrawal_SyncsEveryExposureAndIsNotBlockedByMaxUsdExposureProtocol": "b01001d7",
+    "src/asset-modules/abstracts/AbstractDerivedAM.sol:364-441": "78e2b6b2",
+    "src/asset-modules/abstracts/AbstractDerivedAM.sol:459-521": "7cef1b6b"
+  },
+  "WrappedPositions.lean": {
+    "definitions": "794a42b9",
+    "statements": "4a5db7c6",
+    "prove_getFeeBalances_AddsTheFeesPerLiquidityToThePoolAndToThePosition": "d8c443b5",
+    "prove_getFeeBalances_WithoutWrappedLiquidityAddsNoFeesToThePosition": "b1fbb6e4",
+    "src/asset-modules/Aerodrome-Finance/WrappedAerodromeAM.sol:308-520": "5a714803",
+    "src/asset-modules/Aerodrome-Finance/WrappedAerodromeAM.sol:599-650": "d4cfc6cf"
+  },
+  "src/Factory.sol Factory": {
+    "is": "IFactory, ERC721, FactoryGuardian",
+    "latestAccountVersion()": "public",
+    "baseURI()": "public",
+    "versionRoot()": "public",
+    "allAccounts()": "public",
+    "accountVersionBlocked()": "public",
+    "accountIndex()": "public",
+    "versionInformation()": "public",
+    "createAccount(uint32,uint256,address)": "external whenCreateNotPaused",
+    "allAccounts": [
+      "createAccount"
+    ],
+    "accountIndex": [
+      "createAccount"
+    ],
+    "isAccount(address)": "public view",
+    "ownerOfAccount(address)": "external view",
+    "upgradeAccountVersion(address,uint256,bytes32[])": "external",
+    "safeTransferFrom(address,address,address)": "public",
+    "safeTransferFrom(address,address,uint256)": "public override",
+    "safeTransferFrom(address,address,uint256,bytes)": "public override",
+    "transferFrom(address,address,uint256)": "public override",
+    "safeTransferAccount(address)": "public",
+    "_balanceOf": [
+      "safeTransferAccount",
+      "safeTransferAccount"
+    ],
+    "_ownerOf": [
+      "safeTransferAccount"
+    ],
+    "getApproved": [
+      "safeTransferAccount"
+    ],
+    "setNewAccountInfo(address,address,bytes32,bytes)": "external onlyOwner",
+    "latestAccountVersion": [
+      "setNewAccountInfo"
+    ],
+    "versionRoot": [
+      "setNewAccountInfo"
+    ],
+    "versionInformation": [
+      "setNewAccountInfo"
+    ],
+    "blockAccountVersion(uint256)": "external onlyOwner",
+    "accountVersionBlocked": [
+      "blockAccountVersion"
+    ],
+    "allAccountsLength()": "external view",
+    "getAccountAddress(address,uint32,uint256)": "external view",
+    "setBaseURI(string)": "external onlyOwner",
+    "baseURI": [
+      "setBaseURI"
+    ],
+    "tokenURI(uint256)": "public view override"
+  },
+  "src/Proxy.sol Proxy": {
+    "_getAddressSlot.value": [
+      "constructor"
+    ],
+    "receive()": "external payable virtual",
+    "fallback()": "external payable virtual",
+    "delegatecall": [
+      "_delegate"
+    ]
+  },
+  "src/abstracts/Creditor.sol Creditor": {
+    "is": "ICreditor",
+    "riskManager()": "public",
+    "isValidVersion()": "public",
+    "riskManager": [
+      "_setRiskManager"
+    ],
+    "isValidVersion": [
+      "_setAccountVersion"
+    ],
+    "openMarginAccount(uint256)": "external virtual",
+    "closeMarginAccount(address)": "external virtual",
+    "getOpenPosition(address)": "external view virtual",
+    "flashActionCallback(bytes)": "external virtual",
+    "callbackAccount": [
+      "flashActionCallback"
+    ],
+    "startLiquidation(address,uint256)": "external virtual"
+  },
+  "src/accounts/AccountPlaceholder.sol AccountPlaceholder": {
+    "is": "AccountStorageV1, IAccount",
+    "ACCOUNT_VERSION()": "public immutable",
+    "COOL_DOWN_PERIOD()": "public constant",
+    "FACTORY()": "public immutable",
+    "ACCOUNTS_GUARD()": "public immutable",
+    "lastActionTimestamp": [
+      "updateActionTimestamp"
+    ],
+    "owner": [
+      "constructor",
+      "initialize",
+      "upgradeHook",
+      "transferOwnership"
+    ],
+    "FACTORY": [
+      "constructor"
+    ],
+    "ACCOUNTS_GUARD": [
+      "constructor"
+    ],
+    "ACCOUNT_VERSION": [
+      "constructor"
+    ],
+    "initialize(address,address,address)": "external onlyFactory nonReentrant(WITH_PAUSE_CHECK)",
+    "registry": [
+      "initialize",
+      "upgradeAccount"
+    ],
+    "upgradeAccount(address,address,uint256,bytes)": "external onlyFactory nonReentrant(WITHOUT_PAUSE_CHECK) updateActionTimestamp",
+    "_getAddressSlot.value": [
+      "upgradeAccount"
+    ],
+    "upgradeHook(address,address,uint256,bytes)": "external",
+    "transferOwnership(address)": "external onlyFactory nonReentrant(WITHOUT_PAUSE_CHECK)"
+  },
+  "src/accounts/AccountStorageV1.sol AccountStorageV1": {
+    "inAuction()": "public",
+    "lastActionTimestamp()": "public",
+    "liquidator()": "public",
+    "minimumMargin()": "public",
+    "registry()": "public",
+    "owner()": "public",
+    "creditor()": "public",
+    "numeraire()": "public",
+    "erc20Balances()": "public",
+    "erc1155Balances()": "public",
+    "approvedCreditor()": "public",
+    "isAssetManager()": "public"
+  },
+  "src/accounts/AccountV1.sol AccountV1": {
+    "is": "AccountStorageV1, IAccount",
+    "ACCOUNT_VERSION()": "public constant",
+    "ASSET_LIMIT()": "public constant",
+    "FACTORY()": "public immutable",
+    "locked": [
+      "nonReentrant",
+      "nonReentrant",
+      "initialize"
+    ],
+    "lastActionTimestamp": [
+      "updateActionTimestamp"
+    ],
+    "owner": [
+      "constructor",
+      "initialize",
+      "transferOwnership",
+      "_transferOwnership"
+    ],
+    "FACTORY": [
+      "constructor"
+    ],
+    "initialize(address,address,address)": "external",
+    "registry": [
+      "initialize",
+      "upgradeAccount"
+    ],
+    "upgradeAccount(address,address,uint256,bytes)": "external onlyFactory nonReentrant notDuringAuction updateActionTimestamp",
+    "_getAddressSlot.value": [
+      "upgradeAccount"
+    ],
+    "upgradeHook(address,address,uint256,bytes)": "external",
+    "transferOwnership(address)": "external onlyFactory notDuringAuction",
+    "setNumeraire(address)": "external onlyOwner nonReentrant",
+    "numeraire": [
+      "_setNumeraire"
+    ],
+    "openMarginAccount(address)": "external onlyOwner nonReentrant notDuringAuction updateActionTimestamp",
+    "minimumMargin": [
+      "_openMarginAccount",
+      "closeMarginAccount"
+    ],
+    "creditor": [
+      "_openMarginAccount",
+      "closeMarginAccount"
+    ],
+    "liquidator": [
+      "_openMarginAccount",
+      "closeMarginAccount"
+    ],
+    "closeMarginAccount()": "external onlyOwner nonReentrant notDuringAuction",
+    "setApprovedCreditor(address)": "external",
+    "approvedCreditor": [
+      "setApprovedCreditor",
+      "flashActionByCreditor"
+    ],
+    "getCollateralValue()": "public view",
+    "getLiquidationValue()": "public view",
+    "getUsedMargin()": "public view",
+    "getFreeMargin()": "public view",
+    "isAccountUnhealthy()": "public view",
+    "isAccountLiquidatable()": "external view",
+    "startLiquidation(address)": "external onlyLiquidator nonReentrant updateActionTimestamp",
+    "inAuction": [
+      "startLiquidation",
+      "endAuction"
+    ],
+    "auctionBid(address[],uint256[],uint256[],address)": "external onlyLiquidator nonReentrant",
+    "auctionBoughtIn(address)": "external onlyLiquidator nonReentrant",
+    "endAuction()": "external onlyLiquidator nonReentrant",
+    "setAssetManager(address,bool)": "external",
+    "isAssetManager": [
+      "setAssetManager"
+    ],
+    "flashAction(address,bytes)": "external onlyAssetManager nonReentrant notDuringAuction updateActionTimestamp",
+    "increaseOpenPosition(uint256)": "external onlyCreditor nonReentrant notDuringAuction updateActionTimestamp",
+    "flashActionByCreditor(bytes,address,bytes)": "external nonReentrant notDuringAuction updateActionTimestamp",
+    "deposit(address[],uint256[],uint256[])": "external onlyOwner nonReentrant notDuringAuction",
+    "withdraw(address[],uint256[],uint256[])": "external onlyOwner nonReentrant notDuringAuction updateActionTimestamp",
+    "erc20Stored": [
+      "_depositERC20",
+      "_withdrawERC20",
+      "_withdrawERC20",
+      "_withdrawERC20"
+    ],
+    "erc20Balances": [
+      "_depositERC20",
+      "_withdrawERC20"
+    ],
+    "erc721Stored": [
+      "_depositERC721",
+      "_withdrawERC721",
+      "_withdrawERC721",
+      "_withdrawERC721"
+    ],
+    "erc721TokenIds": [
+      "_depositERC721",
+      "_withdrawERC721",
+      "_withdrawERC721",
+      "_withdrawERC721"
+    ],
+    "erc1155Stored": [
+      "_depositERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155"
+    ],
+    "erc1155TokenIds": [
+      "_depositERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155"
+    ],
+    "erc1155Balances": [
+      "_depositERC1155",
+      "_withdrawERC1155"
+    ],
+    "skim(address,uint256,uint256)": "public onlyOwner nonReentrant updateActionTimestamp",
+    "getAccountValue(address)": "external view",
+    "generateAssetData()": "public view",
+    "onERC721Received(address,address,uint256,bytes)": "public pure",
+    "onERC1155Received(address,address,uint256,uint256,bytes)": "public pure",
+    "fallback()": "external"
+  },
+  "src/accounts/AccountV2.sol AccountSpot": {
+    "is": "AccountStorageV1, IAccount",
+    "ACCOUNT_VERSION()": "public constant",
+    "COOL_DOWN_PERIOD()": "public constant",
+    "FACTORY()": "public immutable",
+    "locked": [
+      "nonReentrant",
+      "nonReentrant",
+      "initialize"
+    ],
+    "lastActionTimestamp": [
+      "updateActionTimestamp"
+    ],
+    "owner": [
+      "constructor",
+      "initialize",
+      "transferOwnership"
+    ],
+    "FACTORY": [
+      "constructor"
+    ],
+    "initialize(address,address,address)": "external onlyFactory",
+    "registry": [
+      "initialize",
+      "upgradeAccount"
+    ],
+    "upgradeAccount(address,address,uint256,bytes)": "external onlyFactory nonReentrant updateActionTimestamp",
+    "_getAddressSlot.value": [
+      "upgradeAccount"
+    ],
+    "upgradeHook(address,address,uint256,bytes)": "external",
+    "liquidator": [
+      "upgradeHook"
+    ],
+    "minimumMargin": [
+      "upgradeHook"
+    ],
+    "numeraire": [
+      "upgradeHook"
+    ],
+    "erc20Balances": [
+      "upgradeHook"
+    ],
+    "erc20Stored": [
+      "upgradeHook"
+    ],
+    "erc721Stored": [
+      "upgradeHook"
+    ],
+    "erc721TokenIds": [
+      "upgradeHook"
+    ],
+    "erc1155Balances": [
+      "upgradeHook"
+    ],
+    "erc1155Stored": [
+      "upgradeHook"
+    ],
+    "erc1155TokenIds": [
+      "upgradeHook"
+    ],
+    "transferOwnership(address)": "external onlyFactory",
+    "setAssetManager(address,bool)": "external",
+    "isAssetManager": [
+      "setAssetManager"
+    ],
+    "flashAction(address,bytes)": "external payable onlyAssetManager nonReentrant updateActionTimestamp",
+    "deposit(address[],uint256[],uint256[],uint256[])": "external payable onlyOwner nonReentrant",
+    "withdraw(address[],uint256[],uint256[],uint256[])": "public onlyOwner nonReentrant updateActionTimestamp",
+    "onERC721Received(address,address,uint256,bytes)": "public pure",
+    "onERC1155Received(address,address,uint256,uint256,bytes)": "public pure",
+    "fallback()": "external",
+    "receive()": "external payable"
+  },
+  "src/accounts/AccountV3.sol AccountV3": {
+    "is": "AccountStorageV1, IAccount",
+    "ACCOUNT_VERSION()": "public constant",
+    "ASSET_LIMIT()": "public constant",
+    "FACTORY()": "public immutable",
+    "ACCOUNTS_GUARD()": "public immutable",
+    "MERKL_DISTRIBUTOR()": "public immutable",
+    "lastActionTimestamp": [
+      "updateActionTimestamp"
+    ],
+    "owner": [
+      "constructor",
+      "initialize",
+      "transferOwnership",
+      "_transferOwnership"
+    ],
+    "FACTORY": [
+      "constructor"
+    ],
+    "ACCOUNTS_GUARD": [
+      "constructor"
+    ],
+    "MERKL_DISTRIBUTOR": [
+      "constructor"
+    ],
+    "initialize(address,address,address)": "external onlyFactory nonReentrant(WITH_PAUSE_CHECK)",
+    "registry": [
+      "initialize",
+      "upgradeAccount"
+    ],
+    "upgradeAccount(address,address,uint256,bytes)": "external onlyFactory nonReentrant(WITHOUT_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "_getAddressSlot.value": [
+      "upgradeAccount"
+    ],
+    "upgradeHook(address,address,uint256,bytes)": "external",
+    "transferOwnership(address)": "external onlyFactory nonReentrant(WITHOUT_PAUSE_CHECK) notDuringAuction",
+    "setNumeraire(address)": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK)",
+    "numeraire": [
+      "_setNumeraire"
+    ],
+    "openMarginAccount(address)": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "minimumMargin": [
+      "_openMarginAccount",
+      "closeMarginAccount"
+    ],
+    "creditor": [
+      "_openMarginAccount",
+      "closeMarginAccount"
+    ],
+    "liquidator": [
+      "_openMarginAccount",
+      "closeMarginAccount"
+    ],
+    "closeMarginAccount()": "external onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK) notDuringAuction",
+    "setApprovedCreditor(address)": "external nonReentrant(WITH_PAUSE_CHECK)",
+    "approvedCreditor": [
+      "setApprovedCreditor",
+      "flashActionByCreditor"
+    ],
+    "getCollateralValue()": "public view",
+    "getLiquidationValue()": "public view",
+    "getUsedMargin()": "public view",
+    "getFreeMargin()": "public view",
+    "isAccountUnhealthy()": "public view",
+    "isAccountLiquidatable()": "external view",
+    "startLiquidation(address)": "external onlyLiquidator nonReentrant(WITHOUT_PAUSE_CHECK) updateActionTimestamp",
+    "inAuction": [
+      "startLiquidation",
+      "endAuction"
+    ],
+    "auctionBid(address[],uint256[],uint256[],address)": "external onlyLiquidator nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "auctionBoughtIn(address)": "external onlyLiquidator nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "endAuction()": "external onlyLiquidator nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "removeAssetManager(address)": "external nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "isAssetManager": [
+      "removeAssetManager",
+      "setAssetManagers"
+    ],
+    "setAssetManagers(address[],bool[],bytes[])": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) updateActionTimestamp",
+    "flashAction(address,bytes)": "external onlyAssetManager nonReentrant(WITH_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "removeMerklOperator(address)": "external onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "setMerklOperators(address[],bool[],bytes[],address,address[])": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) updateActionTimestamp",
+    "increaseOpenPosition(uint256)": "external onlyCreditor nonReentrant(WITH_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "flashActionByCreditor(bytes,address,bytes)": "external nonReentrant(WITH_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "deposit(address[],uint256[],uint256[])": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) notDuringAuction",
+    "withdraw(address[],uint256[],uint256[])": "external onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "erc20Stored": [
+      "_depositERC20",
+      "_withdrawERC20",
+      "_withdrawERC20",
+      "_withdrawERC20"
+    ],
+    "erc20Balances": [
+      "_depositERC20",
+      "_withdrawERC20"
+    ],
+    "erc721Stored": [
+      "_depositERC721",
+      "_withdrawERC721",
+      "_withdrawERC721",
+      "_withdrawERC721"
+    ],
+    "erc721TokenIds": [
+      "_depositERC721",
+      "_withdrawERC721",
+      "_withdrawERC721",
+      "_withdrawERC721"
+    ],
+    "erc1155Stored": [
+      "_depositERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155"
+    ],
+    "erc1155TokenIds": [
+      "_depositERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155"
+    ],
+    "erc1155Balances": [
+      "_depositERC1155",
+      "_withdrawERC1155"
+    ],
+    "skim(address,uint256,uint256)": "external onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK) updateActionTimestamp",
+    "getAccountValue(address)": "external view",
+    "generateAssetData()": "public view",
+    "onERC721Received(address,address,uint256,bytes)": "public pure",
+    "onERC1155Received(address,address,uint256,uint256,bytes)": "public pure",
+    "fallback()": "external"
+  },
+  "src/accounts/AccountV4.sol AccountV4": {
+    "is": "AccountStorageV1, IAccount",
+    "ACCOUNT_VERSION()": "public constant",
+    "COOL_DOWN_PERIOD()": "public constant",
+    "FACTORY()": "public immutable",
+    "ACCOUNTS_GUARD()": "public immutable",
+    "MERKL_DISTRIBUTOR()": "public immutable",
+    "lastActionTimestamp": [
+      "updateActionTimestamp"
+    ],
+    "owner": [
+      "constructor",
+      "initialize",
+      "transferOwnership"
+    ],
+    "FACTORY": [
+      "constructor"
+    ],
+    "ACCOUNTS_GUARD": [
+      "constructor"
+    ],
+    "MERKL_DISTRIBUTOR": [
+      "constructor"
+    ],
+    "initialize(address,address,address)": "external onlyFactory nonReentrant(WITH_PAUSE_CHECK)",
+    "registry": [
+      "initialize",
+      "upgradeAccount"
+    ],
+    "upgradeAccount(address,address,uint256,bytes)": "external onlyFactory nonReentrant(WITHOUT_PAUSE_CHECK) updateActionTimestamp",
+    "_getAddressSlot.value": [
+      "upgradeAccount"
+    ],
+    "upgradeHook(address,address,uint256,bytes)": "external",
+    "liquidator": [
+      "upgradeHook"
+    ],
+    "minimumMargin": [
+      "upgradeHook"
+    ],
+    "numeraire": [
+      "upgradeHook"
+    ],
+    "erc20Balances": [
+      "upgradeHook"
+    ],
+    "erc20Stored": [
+      "upgradeHook"
+    ],
+    "erc721Stored": [
+      "upgradeHook"
+    ],
+    "erc721TokenIds": [
+      "upgradeHook"
+    ],
+    "erc1155Balances": [
+      "upgradeHook"
+    ],
+    "erc1155Stored": [
+      "upgradeHook"
+    ],
+    "erc1155TokenIds": [
+      "upgradeHook"
+    ],
+    "transferOwnership(address)": "external onlyFactory nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "removeAssetManager(address)": "external nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "isAssetManager": [
+      "removeAssetManager",
+      "setAssetManagers"
+    ],
+    "setAssetManagers(address[],bool[],bytes[])": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) updateActionTimestamp",
+    "flashAction(address,bytes)": "external payable onlyAssetManager nonReentrant(WITH_PAUSE_CHECK) updateActionTimestamp",
+    "removeMerklOperator(address)": "external onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "setMerklOperators(address[],bool[],bytes[],address,address[])": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) updateActionTimestamp",
+    "deposit(address[],uint256[],uint256[],uint256[])": "external payable onlyOwner nonReentrant(WITH_PAUSE_CHECK)",
+    "withdraw(address[],uint256[],uint256[],uint256[])": "public onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK) updateActionTimestamp",
+    "onERC721Received(address,address,uint256,bytes)": "public pure",
+    "onERC1155Received(address,address,uint256,uint256,bytes)": "public pure",
+    "fallback()": "external",
+    "receive()": "external payable"
+  },
+  "src/accounts/AccountV5.sol AccountV5": {
+    "is": "AccountStorageV1, IAccount",
+    "ACCOUNT_VERSION()": "public constant",
+    "ASSET_LIMIT()": "public constant",
+    "FACTORY()": "public immutable",
+    "ACCOUNTS_GUARD()": "public immutable",
+    "MERKL_DISTRIBUTOR()": "public immutable",
+    "lastActionTimestamp": [
+      "updateActionTimestamp"
+    ],
+    "owner": [
+      "constructor",
+      "initialize",
+      "transferOwnership",
+      "_transferOwnership"
+    ],
+    "FACTORY": [
+      "constructor"
+    ],
+    "ACCOUNTS_GUARD": [
+      "constructor"
+    ],
+    "MERKL_DISTRIBUTOR": [
+      "constructor"
+    ],
+    "initialize(address,address,address)": "external onlyFactory nonReentrant(WITH_PAUSE_CHECK)",
+    "registry": [
+      "initialize",
+      "upgradeAccount"
+    ],
+    "upgradeAccount(address,address,uint256,bytes)": "external onlyFactory nonReentrant(WITHOUT_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "_getAddressSlot.value": [
+      "upgradeAccount"
+    ],
+    "upgradeHook(address,address,uint256,bytes)": "external",
+    "transferOwnership(address)": "external onlyFactory nonReentrant(WITHOUT_PAUSE_CHECK) notDuringAuction",
+    "setNumeraire(address)": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK)",
+    "numeraire": [
+      "_setNumeraire"
+    ],
+    "openMarginAccount(address)": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "minimumMargin": [
+      "_openMarginAccount",
+      "closeMarginAccount"
+    ],
+    "creditor": [
+      "_openMarginAccount",
+      "closeMarginAccount"
+    ],
+    "liquidator": [
+      "_openMarginAccount",
+      "closeMarginAccount"
+    ],
+    "closeMarginAccount()": "external onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK) notDuringAuction",
+    "setApprovedCreditor(address)": "external nonReentrant(WITH_PAUSE_CHECK)",
+    "approvedCreditor": [
+      "setApprovedCreditor",
+      "flashActionByCreditor"
+    ],
+    "getCollateralValue()": "public view",
+    "getLiquidationValue()": "public view",
+    "getUsedMargin()": "public view",
+    "getFreeMargin()": "public view",
+    "isAccountUnhealthy()": "public view",
+    "isAccountLiquidatable()": "external view",
+    "startLiquidation(address)": "external onlyLiquidator nonReentrant(WITHOUT_PAUSE_CHECK) updateActionTimestamp",
+    "inAuction": [
+      "startLiquidation",
+      "endAuction"
+    ],
+    "auctionBid(address[],uint256[],uint256[],address)": "external onlyLiquidator nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "auctionBoughtIn(address)": "external onlyLiquidator nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "endAuction()": "external onlyLiquidator nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "removeAssetManager(address)": "external nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "isAssetManager": [
+      "removeAssetManager",
+      "setAssetManagers"
+    ],
+    "setAssetManagers(address[],bool[],bytes[])": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) updateActionTimestamp",
+    "flashAction(address,bytes)": "external onlyAssetManager nonReentrant(WITH_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "removeMerklOperator(address)": "external onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK)",
+    "setMerklOperators(address[],bool[],bytes[],address,address[])": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) updateActionTimestamp",
+    "increaseOpenPosition(uint256)": "external onlyCreditor nonReentrant(WITH_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "flashActionByCreditor(bytes,address,bytes)": "external nonReentrant(WITH_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "deposit(address[],uint256[],uint256[])": "external onlyOwner nonReentrant(WITH_PAUSE_CHECK) notDuringAuction",
+    "withdraw(address[],uint256[],uint256[])": "external onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK) notDuringAuction updateActionTimestamp",
+    "erc20Stored": [
+      "_depositERC20",
+      "_withdrawERC20",
+      "_withdrawERC20",
+      "_withdrawERC20"
+    ],
+    "erc20Balances": [
+      "_depositERC20",
+      "_withdrawERC20"
+    ],
+    "erc721Stored": [
+      "_depositERC721",
+      "_withdrawERC721",
+      "_withdrawERC721",
+      "_withdrawERC721"
+    ],
+    "erc721TokenIds": [
+      "_depositERC721",
+      "_withdrawERC721",
+      "_withdrawERC721",
+      "_withdrawERC721"
+    ],
+    "erc1155Stored": [
+      "_depositERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155"
+    ],
+    "erc1155TokenIds": [
+      "_depositERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155",
+      "_withdrawERC1155"
+    ],
+    "erc1155Balances": [
+      "_depositERC1155",
+      "_withdrawERC1155"
+    ],
+    "skim(address,uint256,uint256)": "external onlyOwner nonReentrant(WITHOUT_PAUSE_CHECK) updateActionTimestamp",
+    "getAccountValue(address)": "external view",
+    "generateAssetData()": "public view",
+    "onERC721Received(address,address,uint256,bytes)": "public pure",
+    "onERC1155Received(address,address,uint256,uint256,bytes)": "public pure",
+    "fallback()": "external"
+  },
+  "src/accounts/helpers/AccountsGuard.sol AccountsGuard": {
+    "is": "Owned",
+    "ARCADIA_FACTORY()": "public immutable",
+    "paused()": "public",
+    "guardian()": "public",
+    "ARCADIA_FACTORY": [
+      "constructor"
+    ],
+    "lock(bool)": "external",
+    "account": [
+      "lock",
+      "unLock"
+    ],
+    "unLock()": "external",
+    "changeGuardian(address)": "external onlyOwner",
+    "guardian": [
+      "changeGuardian"
+    ],
+    "pause()": "external onlyGuardian whenNotPaused",
+    "paused": [
+      "pause",
+      "setPauseFlag"
+    ],
+    "setPauseFlag(bool)": "external onlyOwner"
+  },
+  "src/asset-modules/Aerodrome-Finance/AerodromePoolAM.sol AerodromePoolAM": {
+    "is": "DerivedAM",
+    "AERO_FACTORY()": "public immutable",
+    "assetToUnderlyingAssets()": "public",
+    "assetToInformation()": "public",
+    "AERO_FACTORY": [
+      "constructor"
+    ],
+    "addAsset(address)": "external onlyOwner",
+    "assetToInformation": [
+      "addAsset"
+    ],
+    "inAssetModule": [
+      "addAsset"
+    ],
+    "assetToUnderlyingAssets": [
+      "addAsset"
+    ],
+    "isAllowed(address,uint256)": "public view override",
+    "getRiskFactors(address,address,uint256)": "external view override"
+  },
+  "src/asset-modules/Aerodrome-Finance/StakedAerodromeAM.sol StakedAerodromeAM": {
+    "is": "StakingAM",
+    "AERO_VOTER()": "public immutable",
+    "assetToGauge()": "public",
+    "REWARD_TOKEN": [
+      "constructor"
+    ],
+    "AERO_VOTER": [
+      "constructor"
+    ],
+    "addAsset(address)": "external",
+    "initialized": [
+      "addAsset"
+    ],
+    "assetToGauge": [
+      "addAsset"
+    ]
+  },
+  "src/asset-modules/Aerodrome-Finance/WrappedAerodromeAM.sol WrappedAerodromeAM": {
+    "is": "DerivedAM, ERC721, ReentrancyGuard",
+    "baseURI()": "public",
+    "token0()": "public",
+    "token1()": "public",
+    "poolState()": "public",
+    "positionState()": "public",
+    "initialize()": "external onlyOwner",
+    "inAssetModule": [
+      "initialize"
+    ],
+    "addAsset(address)": "external",
+    "token0": [
+      "addAsset"
+    ],
+    "token1": [
+      "addAsset"
+    ],
+    "isAllowed(address,uint256)": "public view override",
+    "getRiskFactors(address,address,uint256)": "external view override",
+    "mint(address,uint128)": "external nonReentrant",
+    "lastPositionId": [
+      "mint"
+    ],
+    "positionState": [
+      "mint",
+      "increaseLiquidity",
+      "decreaseLiquidity",
+      "decreaseLiquidity",
+      "claimFees"
+    ],
+    "poolState": [
+      "mint",
+      "increaseLiquidity",
+      "decreaseLiquidity",
+      "claimFees",
+      "skim"
+    ],
+    "increaseLiquidity(uint256,uint128)": "external nonReentrant",
+    "burn(uint256)": "external",
+    "decreaseLiquidity(uint256,uint128)": "public nonReentrant",
+    "claimFees(uint256)": "external nonReentrant",
+    "skim(address)": "external onlyOwner nonReentrant",
+    "totalWrapped(address)": "external view",
+    "feesOf(uint256)": "public view",
+    "setBaseURI(string)": "external onlyOwner",
+    "baseURI": [
+      "setBaseURI"
+    ],
+    "tokenURI(uint256)": "public view override"
+  },
+  "src/asset-modules/ERC20-Primaries/ERC20PrimaryAM.sol ERC20PrimaryAM": {
+    "is": "PrimaryAM",
+    "addAsset(address,bytes32)": "external onlyOwner",
+    "inAssetModule": [
+      "addAsset"
+    ],
+    "assetToInformation": [
+      "addAsset"
+    ],
+    "isAllowed(address,uint256)": "public view override"
+  },
+  "src/asset-modules/Metadex03/Metadex03CLAM.sol Metadex03CLAM": {
+    "is": "SlipstreamAM"
+  },
+  "src/asset-modules/Metadex03/Metadex03PoolAM.sol Metadex03PoolAM": {
+    "is": "AerodromePoolAM",
+    "STABLE_POOL_FACTORY()": "public immutable",
+    "VOLATILE_POOL_FACTORY()": "public immutable",
+    "STABLE_POOL_FACTORY": [
+      "constructor"
+    ],
+    "VOLATILE_POOL_FACTORY": [
+      "constructor"
+    ]
+  },
+  "src/asset-modules/Metadex03/Metadex03Staker.sol Metadex03Staker": {
+    "ASSET_MODULE": [
+      "constructor"
+    ],
+    "initialize(address,address)": "external onlyAssetModule",
+    "deposit(address,uint256)": "external onlyAssetModule",
+    "emergencyWithdraw(address,address,uint256)": "external onlyAssetModule"
+  },
+  "src/asset-modules/Metadex03/StakedMetadex03AM.sol StakedMetadex03AM": {
+    "is": "StakingAM",
+    "IS_ROOT()": "public immutable",
+    "MIN_REDEEM_AMOUNT()": "public immutable",
+    "EMISSIONS_HANDLER()": "public immutable",
+    "FACTORY_REGISTRY()": "public immutable",
+    "LEAF_VOTER()": "public immutable",
+    "STABLE_GAUGE_FACTORY()": "public immutable",
+    "STAKER()": "public immutable",
+    "VOLATILE_GAUGE_FACTORY()": "public immutable",
+    "assetToGauge()": "public",
+    "STABLE_GAUGE_FACTORY": [
+      "constructor"
+    ],
+    "VOLATILE_GAUGE_FACTORY": [
+      "constructor"
+    ],
+    "STAKER": [
+      "constructor"
+    ],
+    "LEAF_VOTER": [
+      "constructor"
+    ],
+    "FACTORY_REGISTRY": [
+      "constructor"
+    ],
+    "REWARD_TOKEN": [
+      "constructor"
+    ],
+    "EMISSIONS_HANDLER": [
+      "constructor"
+    ],
+    "IS_ROOT": [
+      "constructor"
+    ],
+    "MIN_REDEEM_AMOUNT": [
+      "constructor"
+    ],
+    "initialize()": "public override onlyOwner",
+    "addAsset(address)": "external",
+    "assetToGauge": [
+      "addAsset"
+    ],
+    "getStaker(uint256)": "public view",
+    "emergencyBurn(uint256)": "external nonReentrant",
+    "bookedSurplus": [
+      "emergencyBurn"
+    ],
+    "assetState.totalStaked": [
+      "emergencyBurn"
+    ],
+    "positionState": [
+      "emergencyBurn"
+    ],
+    "lastRewardBalance": [
+      "emergencyBurn"
+    ],
+    "claimDeferredRewards(address,uint256)": "external nonReentrant"
+  },
+  "src/asset-modules/Metadex03/StakedMetadex03CLAM.sol StakedMetadex03CLAM": {
+    "is": "StakedSlipstreamAM",
+    "IS_ROOT()": "public immutable",
+    "MIN_REDEEM_AMOUNT()": "public immutable",
+    "EMISSIONS_HANDLER()": "public immutable",
+    "GAUGE_FACTORY()": "public immutable",
+    "LEAF_VOTER()": "public immutable",
+    "GAUGE_FACTORY": [
+      "constructor"
+    ],
+    "LEAF_VOTER": [
+      "constructor"
+    ],
+    "FACTORY_REGISTRY": [
+      "constructor"
+    ],
+    "EMISSIONS_HANDLER": [
+      "constructor"
+    ],
+    "IS_ROOT": [
+      "constructor"
+    ],
+    "MIN_REDEEM_AMOUNT": [
+      "constructor"
+    ],
+    "addGauge(address)": "external override onlyOwner",
+    "poolToGauge": [
+      "addGauge"
+    ],
+    "rewardOf(uint256)": "public view override",
+    "emergencyBurn(uint256)": "external nonReentrant",
+    "positionState": [
+      "emergencyBurn"
+    ],
+    "claimDeferredRewards(address)": "external nonReentrant"
+  },
+  "src/asset-modules/Metadex03/WrappedMetadex03AM.sol WrappedMetadex03AM": {
+    "is": "WrappedAerodromeAM"
+  },
+  "src/asset-modules/Slipstream/SlipstreamAM.sol SlipstreamAM": {
+    "is": "DerivedAM",
+    "assetToUnderlyingAssets()": "public",
+    "NON_FUNGIBLE_POSITION_MANAGER": [
+      "constructor"
+    ],
+    "CL_FACTORY": [
+      "constructor"
+    ],
+    "setProtocol()": "external onlyOwner",
+    "inAssetModule": [
+      "setProtocol"
+    ],
+    "assetToLiquidity": [
+      "_addAsset",
+      "processDirectWithdrawal",
+      "processIndirectWithdrawal"
+    ],
+    "assetToUnderlyingAssets": [
+      "_addAsset"
+    ],
+    "isAllowed(address,uint256)": "public view override",
+    "getRiskFactors(address,address,uint256)": "external view override",
+    "processDirectDeposit(address,address,uint256,uint256)": "public override",
+    "processIndirectDeposit(address,address,uint256,uint256,int256)": "public override",
+    "processDirectWithdrawal(address,address,uint256,uint256)": "public override",
+    "processIndirectWithdrawal(address,address,uint256,uint256,int256)": "public override"
+  },
+  "src/asset-modules/Slipstream/StakedSlipstreamAM.sol StakedSlipstreamAM": {
+    "is": "DerivedAM, ERC721, ReentrancyGuard",
+    "REWARD_TOKEN()": "public immutable",
+    "surplusRecipient()": "public",
+    "baseURI()": "public",
+    "assetToUnderlyingAssets()": "public",
+    "poolToGauge()": "public",
+    "positionState()": "public",
+    "AERO_VOTER": [
+      "constructor"
+    ],
+    "REWARD_TOKEN": [
+      "constructor"
+    ],
+    "NON_FUNGIBLE_POSITION_MANAGER": [
+      "constructor"
+    ],
+    "CL_FACTORY": [
+      "constructor"
+    ],
+    "initialize()": "external onlyOwner",
+    "inAssetModule": [
+      "initialize"
+    ],
+    "addGauge(address)": "external virtual onlyOwner",
+    "poolToGauge": [
+      "addGauge"
+    ],
+    "isAllowed(address,uint256)": "public view override",
+    "getRiskFactors(address,address,uint256)": "external view override",
+    "mint(uint256)": "external nonReentrant",
+    "positionState": [
+      "mint",
+      "burn"
+    ],
+    "assetToUnderlyingAssets": [
+      "mint"
+    ],
+    "burn(uint256)": "external nonReentrant",
+    "claimReward(uint256)": "external nonReentrant",
+    "setSurplusRecipient(address)": "external onlyOwner",
+    "surplusRecipient": [
+      "_setSurplusRecipient"
+    ],
+    "claimableSurplus()": "public view",
+    "claimSurplus()": "external nonReentrant",
+    "rewardOf(uint256)": "public view virtual",
+    "setBaseURI(string)": "external onlyOwner",
+    "baseURI": [
+      "setBaseURI"
+    ],
+    "tokenURI(uint256)": "public view override",
+    "onERC721Received(address,address,uint256,bytes)": "public pure"
+  },
+  "src/asset-modules/Stargate-Finance/StakedStargateAM.sol StakedStargateAM": {
+    "is": "StakingAM",
+    "LP_STAKING_TIME()": "public immutable",
+    "assetToPid()": "public",
+    "LP_STAKING_TIME": [
+      "constructor"
+    ],
+    "REWARD_TOKEN": [
+      "constructor"
+    ],
+    "addAsset(uint256)": "external",
+    "initialized": [
+      "addAsset"
+    ],
+    "assetToPid": [
+      "addAsset"
+    ]
+  },
+  "src/asset-modules/Stargate-Finance/StargateAM.sol StargateAM": {
+    "is": "DerivedAM",
+    "SG_FACTORY()": "public immutable",
+    "assetToUnderlyingAssets()": "public",
+    "SG_FACTORY": [
+      "constructor"
+    ],
+    "addAsset(uint256)": "external",
+    "inAssetModule": [
+      "addAsset"
+    ],
+    "assetToUnderlyingAssets": [
+      "addAsset"
+    ],
+    "isAllowed(address,uint256)": "public view override",
+    "getRiskFactors(address,address,uint256)": "external view override"
+  },
+  "src/asset-modules/UniswapV3/UniswapV3AM.sol UniswapV3AM": {
+    "is": "DerivedAM",
+    "assetToUnderlyingAssets()": "public",
+    "NON_FUNGIBLE_POSITION_MANAGER": [
+      "constructor"
+    ],
+    "UNISWAP_V3_FACTORY": [
+      "constructor"
+    ],
+    "setProtocol()": "external onlyOwner",
+    "inAssetModule": [
+      "setProtocol"
+    ],
+    "assetToLiquidity": [
+      "_addAsset",
+      "processDirectWithdrawal",
+      "processIndirectWithdrawal"
+    ],
+    "assetToUnderlyingAssets": [
+      "_addAsset"
+    ],
+    "isAllowed(address,uint256)": "public view override",
+    "getRiskFactors(address,address,uint256)": "external view override",
+    "processDirectDeposit(address,address,uint256,uint256)": "public override",
+    "processIndirectDeposit(address,address,uint256,uint256,int256)": "public override",
+    "processDirectWithdrawal(address,address,uint256,uint256)": "public override",
+    "processIndirectWithdrawal(address,address,uint256,uint256,int256)": "public override"
+  },
+  "src/asset-modules/UniswapV4/DefaultUniswapV4AM.sol DefaultUniswapV4AM": {
+    "is": "DerivedAM",
+    "assetToUnderlyingAssets()": "public",
+    "POSITION_MANAGER": [
+      "constructor"
+    ],
+    "POOL_MANAGER": [
+      "constructor"
+    ],
+    "assetToUnderlyingAssets": [
+      "_addAsset"
+    ],
+    "isAllowed(address,uint256)": "public view override",
+    "getRiskFactors(address,address,uint256)": "external view override",
+    "processDirectDeposit(address,address,uint256,uint256)": "public override",
+    "processIndirectDeposit(address,address,uint256,uint256,int256)": "public override"
+  },
+  "src/asset-modules/UniswapV4/UniswapV4HooksRegistry.sol UniswapV4HooksRegistry": {
+    "is": "AssetModule",
+    "DEFAULT_UNISWAP_V4_AM()": "public immutable",
+    "isAssetModule()": "public",
+    "hooksToAssetModule()": "public",
+    "POSITION_MANAGER": [
+      "constructor"
+    ],
+    "DEFAULT_UNISWAP_V4_AM": [
+      "constructor"
+    ],
+    "isAssetModule": [
+      "constructor",
+      "addAssetModule"
+    ],
+    "addAssetModule(address)": "external onlyOwner",
+    "setProtocol()": "external onlyOwner",
+    "inAssetModule": [
+      "setProtocol"
+    ],
+    "addHooks(uint96,address)": "external onlyAssetModule",
+    "_inRegistry": [
+      "addHooks"
+    ],
+    "hooksToAssetModule": [
+      "addHooks"
+    ],
+    "isAllowed(address,uint256)": "public view override",
+    "inRegistry(address)": "public view",
+    "getAssetModule(uint256)": "public view",
+    "getValue(address,address,uint256,uint256)": "public view override",
+    "setRiskParametersOfDerivedAM(address,address,uint112,uint16)": "external onlyRiskManager(creditor)",
+    "getRiskFactors(address,address,uint256)": "external view override",
+    "getRiskFactors(address,address[],uint256[])": "external view",
+    "processDirectDeposit(address,address,uint256,uint256)": "public override onlyRegistry",
+    "processIndirectDeposit(address,address,uint256,uint256,int256)": "public override onlyRegistry",
+    "processDirectWithdrawal(address,address,uint256,uint256)": "public override onlyRegistry",
+    "processIndirectWithdrawal(address,address,uint256,uint256,int256)": "public override onlyRegistry",
+    "getUsdValueExposureToUnderlyingAssetAfterDeposit(address,address,uint256,uint256,int256)": "external onlyAssetModule",
+    "getUsdValueExposureToUnderlyingAssetAfterWithdrawal(address,address,uint256,uint256,int256)": "external onlyAssetModule",
+    "getValuesInUsdRecursive(address,address[],uint256[],uint256[])": "external view"
+  },
+  "src/asset-modules/abstracts/AbstractAM.sol AssetModule": {
+    "is": "Owned, IAssetModule",
+    "ASSET_TYPE()": "public immutable",
+    "REGISTRY()": "public immutable",
+    "inAssetModule()": "public",
+    "REGISTRY": [
+      "constructor"
+    ],
+    "ASSET_TYPE": [
+      "constructor"
+    ],
+    "isAllowed(address,uint256)": "public view virtual",
+    "getValue(address,address,uint256,uint256)": "public view virtual",
+    "getRiskFactors(address,address,uint256)": "external view virtual",
+    "processDirectDeposit(address,address,uint256,uint256)": "public virtual",
+    "processIndirectDeposit(address,address,uint256,uint256,int256)": "public virtual",
+    "processDirectWithdrawal(address,address,uint256,uint256)": "public virtual",
+    "processIndirectWithdrawal(address,address,uint256,uint256,int256)": "public virtual"
+  },
+  "src/asset-modules/abstracts/AbstractDerivedAM.sol DerivedAM": {
+    "is": "AssetModule",
+    "riskParams()": "public",
+    "lastExposuresAsset()": "public",
+    "lastExposureAssetToUnderlyingAsset()": "public",
+    "getRiskFactors(address,address,uint256)": "external view virtual override",
+    "setRiskParameters(address,uint112,uint16)": "external onlyRegistry",
+    "riskParams.maxUsdExposureProtocol": [
+      "setRiskParameters"
+    ],
+    "riskParams.riskFactor": [
+      "setRiskParameters"
+    ],
+    "getValue(address,address,uint256,uint256)": "public view virtual override",
+    "processDirectDeposit(address,address,uint256,uint256)": "public virtual override onlyRegistry",
+    "processIndirectDeposit(address,address,uint256,uint256,int256)": "public virtual override onlyRegistry",
+    "processDirectWithdrawal(address,address,uint256,uint256)": "public virtual override onlyRegistry",
+    "processIndirectWithdrawal(address,address,uint256,uint256,int256)": "public virtual override onlyRegistry",
+    "lastExposureAssetToUnderlyingAsset": [
+      "_processDeposit",
+      "_processWithdrawal"
+    ],
+    "lastExposuresAsset.lastUsdExposureAsset": [
+      "_processDeposit",
+      "_processWithdrawal"
+    ],
+    "riskParams.lastUsdExposureProtocol": [
+      "_processDeposit",
+      "_processWithdrawal"
+    ],
+    "lastExposuresAsset.lastExposureAsset": [
+      "_getAndUpdateExposureAsset"
+    ]
+  },
+  "src/asset-modules/abstracts/AbstractPrimaryAM.sol PrimaryAM": {
+    "is": "AssetModule",
+    "riskParams()": "public",
+    "assetToInformation()": "public",
+    "setOracles(address,uint256,bytes32)": "external onlyOwner",
+    "assetToInformation.oracleSequence": [
+      "setOracles"
+    ],
+    "getValue(address,address,uint256,uint256)": "public view virtual override",
+    "getRiskFactors(address,address,uint256)": "external view override",
+    "setRiskParameters(address,address,uint256,uint112,uint16,uint16)": "external onlyRegistry",
+    "riskParams.maxExposure": [
+      "setRiskParameters"
+    ],
+    "riskParams.collateralFactor": [
+      "setRiskParameters"
+    ],
+    "riskParams.liquidationFactor": [
+      "setRiskParameters"
+    ],
+    "processDirectDeposit(address,address,uint256,uint256)": "public virtual override onlyRegistry",
+    "riskParams.lastExposureAsset": [
+      "processDirectDeposit",
+      "processIndirectDeposit",
+      "processDirectWithdrawal",
+      "processDirectWithdrawal",
+      "processIndirectWithdrawal"
+    ],
+    "processIndirectDeposit(address,address,uint256,uint256,int256)": "public virtual override onlyRegistry",
+    "processDirectWithdrawal(address,address,uint256,uint256)": "public virtual override onlyRegistry",
+    "processIndirectWithdrawal(address,address,uint256,uint256,int256)": "public virtual override onlyRegistry"
+  },
+  "src/asset-modules/abstracts/AbstractStakingAM.sol StakingAM": {
+    "is": "DerivedAM, ERC721, ReentrancyGuard",
+    "REWARD_TOKEN()": "public immutable",
+    "bookedSurplus()": "public",
+    "surplusRecipient()": "public",
+    "baseURI()": "public",
+    "assetState()": "public",
+    "positionState()": "public",
+    "initialize()": "public virtual onlyOwner",
+    "inAssetModule": [
+      "initialize"
+    ],
+    "assetState.allowed": [
+      "_addAsset"
+    ],
+    "isAllowed(address,uint256)": "public view override",
+    "getRiskFactors(address,address,uint256)": "external view virtual override",
+    "mint(address,uint128)": "external virtual nonReentrant",
+    "bookedSurplus": [
+      "mint",
+      "increaseLiquidity",
+      "decreaseLiquidity",
+      "claimReward",
+      "claimSurplus"
+    ],
+    "lastPositionId": [
+      "mint"
+    ],
+    "positionState": [
+      "mint",
+      "increaseLiquidity",
+      "decreaseLiquidity",
+      "decreaseLiquidity",
+      "claimReward"
+    ],
+    "assetState": [
+      "mint",
+      "increaseLiquidity",
+      "decreaseLiquidity",
+      "claimReward"
+    ],
+    "lastRewardBalance": [
+      "mint",
+      "increaseLiquidity",
+      "decreaseLiquidity",
+      "claimReward",
+      "claimSurplus"
+    ],
+    "increaseLiquidity(uint256,uint128)": "external virtual nonReentrant",
+    "burn(uint256)": "external virtual",
+    "decreaseLiquidity(uint256,uint128)": "public virtual nonReentrant",
+    "claimReward(uint256)": "external virtual nonReentrant",
+    "totalStaked(address)": "external view",
+    "setSurplusRecipient(address)": "external onlyOwner",
+    "surplusRecipient": [
+      "_setSurplusRecipient"
+    ],
+    "claimableSurplus()": "public view",
+    "claimSurplus()": "external nonReentrant",
+    "rewardOf(uint256)": "public view virtual",
+    "setBaseURI(string)": "external virtual onlyOwner",
+    "baseURI": [
+      "setBaseURI"
+    ],
+    "tokenURI(uint256)": "public view virtual override"
+  },
+  "src/asset-modules/native-token/NativeTokenAM.sol NativeTokenAM": {
+    "is": "PrimaryAM",
+    "ASSET_UNIT()": "public immutable",
+    "ASSET_UNIT": [
+      "constructor"
+    ],
+    "addAsset(address,bytes32)": "external onlyOwner",
+    "inAssetModule": [
+      "addAsset"
+    ],
+    "assetToInformation": [
+      "addAsset"
+    ],
+    "isAllowed(address,uint256)": "public view override"
+  },
+  "src/guardians/BaseGuardian.sol BaseGuardian": {
+    "is": "Owned",
+    "pauseTimestamp()": "public",
+    "guardian()": "public",
+    "changeGuardian(address)": "external onlyOwner",
+    "guardian": [
+      "changeGuardian"
+    ],
+    "pause()": "external virtual",
+    "unpause()": "external virtual"
+  },
+  "src/guardians/FactoryGuardian.sol FactoryGuardian": {
+    "is": "BaseGuardian",
+    "createPaused()": "public",
+    "pause()": "external override onlyGuardian",
+    "createPaused": [
+      "pause",
+      "unpause"
+    ],
+    "unpause(bool)": "external onlyOwner",
+    "unpause()": "external pure override"
+  },
+  "src/guardians/RegistryGuardian.sol RegistryGuardian": {
+    "is": "BaseGuardian",
+    "withdrawPaused()": "public",
+    "depositPaused()": "public",
+    "pause()": "external override onlyGuardian afterCoolDownOf(1441 minutes)",
+    "pauseTimestamp": [
+      "pause"
+    ],
+    "withdrawPaused": [
+      "pause",
+      "unpause",
+      "unpause"
+    ],
+    "depositPaused": [
+      "pause",
+      "unpause"
+    ],
+    "unpause(bool,bool)": "external onlyOwner",
+    "unpause()": "external override afterCoolDownOf(1440 minutes)"
+  },
+  "src/oracle-modules/ChainlinkOM.sol ChainlinkOM": {
+    "is": "OracleModule",
+    "oracleToOracleId()": "public",
+    "oracleInformation()": "public",
+    "addOracle(address,bytes16,bytes16,uint32)": "external onlyOwner",
+    "inOracleModule": [
+      "addOracle"
+    ],
+    "oracleToOracleId": [
+      "addOracle"
+    ],
+    "assetPair": [
+      "addOracle"
+    ],
+    "oracleInformation": [
+      "addOracle"
+    ],
+    "isActive(uint256)": "external view override",
+    "getRate(uint256)": "external view override"
+  },
+  "src/oracle-modules/RedStonePushOM.sol RedStonePushOM": {
+    "is": "ChainlinkOM"
+  },
+  "src/oracle-modules/abstracts/AbstractOM.sol OracleModule": {
+    "is": "Owned",
+    "REGISTRY()": "public immutable",
+    "assetPair()": "public",
+    "REGISTRY": [
+      "constructor"
+    ],
+    "isActive(uint256)": "external view virtual",
+    "getRate(uint256)": "external view virtual"
+  },
+  "src/registries/RegistryL1.sol RegistryL1": {
+    "is": "IRegistry, RegistryGuardian",
+    "FACTORY()": "public immutable",
+    "inRegistry()": "public",
+    "isAssetModule()": "public",
+    "isOracleModule()": "public",
+    "oracleToOracleModule()": "public",
+    "assetToAssetInformation()": "public",
+    "riskParams()": "public",
+    "FACTORY": [
+      "constructor"
+    ],
+    "addAssetModule(address)": "external onlyOwner",
+    "isAssetModule": [
+      "addAssetModule"
+    ],
+    "addOracleModule(address)": "external onlyOwner",
+    "isOracleModule": [
+      "addOracleModule"
+    ],
+    "isAllowed(address,uint256)": "external view",
+    "addAsset(uint96,address)": "external onlyAssetModule",
+    "inRegistry": [
+      "addAsset"
+    ],
+    "assetToAssetInformation": [
+      "addAsset"
+    ],
+    "addOracle()": "external onlyOracleModule",
+    "oracleCounter": [
+      "addOracle"
+    ],
+    "oracleToOracleModule": [
+      "addOracle"
+    ],
+    "checkOracleSequence(bytes32)": "external view",
+    "getRiskFactors(address,address[],uint256[])": "external view",
+    "setRiskParameters(address,uint128,uint64)": "external onlyRiskManager(creditor)",
+    "riskParams": [
+      "setRiskParameters"
+    ],
+    "setRiskParametersOfPrimaryAsset(address,address,uint256,uint112,uint16,uint16)": "external onlyRiskManager(creditor)",
+    "setRiskParametersOfDerivedAM(address,address,uint112,uint16)": "external onlyRiskManager(creditor)",
+    "batchGetAssetTypes(address[])": "external view",
+    "batchProcessDeposit(address,address[],uint256[],uint256[])": "external whenDepositNotPaused onlyAccount",
+    "batchProcessWithdrawal(address,address[],uint256[],uint256[])": "external whenWithdrawNotPaused onlyAccount",
+    "getUsdValueExposureToUnderlyingAssetAfterDeposit(address,address,uint256,uint256,int256)": "external onlyAssetModule",
+    "getUsdValueExposureToUnderlyingAssetAfterWithdrawal(address,address,uint256,uint256,int256)": "external onlyAssetModule",
+    "getRateInUsd(bytes32)": "external view",
+    "getValuesInUsdRecursive(address,address[],uint256[],uint256[])": "external view",
+    "getValuesInUsd(address,address[],uint256[],uint256[])": "public view",
+    "getValuesInNumeraire(address,address,address[],uint256[],uint256[])": "external view",
+    "getTotalValue(address,address,address[],uint256[],uint256[])": "external view",
+    "getCollateralValue(address,address,address[],uint256[],uint256[])": "external view",
+    "getLiquidationValue(address,address,address[],uint256[],uint256[])": "external view"
+  },
+  "src/registries/RegistryL2.sol RegistryL2": {
+    "is": "IRegistry, RegistryGuardian",
+    "FACTORY()": "public immutable",
+    "inRegistry()": "public",
+    "isAssetModule()": "public",
+    "isOracleModule()": "public",
+    "oracleToOracleModule()": "public",
+    "assetToAssetInformation()": "public",
+    "riskParams()": "public",
+    "FACTORY": [
+      "constructor"
+    ],
+    "sequencerUptimeOracle": [
+      "constructor",
+      "setSequencerUptimeOracle"
+    ],
+    "setSequencerUptimeOracle(address)": "external onlyOwner",
+    "addAssetModule(address)": "external onlyOwner",
+    "isAssetModule": [
+      "addAssetModule"
+    ],
+    "addOracleModule(address)": "external onlyOwner",
+    "isOracleModule": [
+      "addOracleModule"
+    ],
+    "isAllowed(address,uint256)": "external view",
+    "addAsset(uint96,address)": "external onlyAssetModule",
+    "inRegistry": [
+      "addAsset"
+    ],
+    "assetToAssetInformation": [
+      "addAsset"
+    ],
+    "addOracle()": "external onlyOracleModule",
+    "oracleCounter": [
+      "addOracle"
+    ],
+    "oracleToOracleModule": [
+      "addOracle"
+    ],
+    "checkOracleSequence(bytes32)": "external view",
+    "getRiskFactors(address,address[],uint256[])": "external view",
+    "setRiskParameters(address,uint128,uint64,uint64)": "external onlyRiskManager(creditor)",
+    "riskParams": [
+      "setRiskParameters"
+    ],
+    "setRiskParametersOfPrimaryAsset(address,address,uint256,uint112,uint16,uint16)": "external onlyRiskManager(creditor)",
+    "setRiskParametersOfDerivedAM(address,address,uint112,uint16)": "external onlyRiskManager(creditor)",
+    "batchGetAssetTypes(address[])": "external view",
+    "batchProcessDeposit(address,address[],uint256[],uint256[])": "external whenDepositNotPaused onlyAccount",
+    "batchProcessWithdrawal(address,address[],uint256[],uint256[])": "external whenWithdrawNotPaused onlyAccount",
+    "getUsdValueExposureToUnderlyingAssetAfterDeposit(address,address,uint256,uint256,int256)": "external onlyAssetModule",
+    "getUsdValueExposureToUnderlyingAssetAfterWithdrawal(address,address,uint256,uint256,int256)": "external onlyAssetModule",
+    "getRateInUsd(bytes32)": "external view",
+    "getValuesInUsdRecursive(address,address[],uint256[],uint256[])": "external view",
+    "getValuesInUsd(address,address[],uint256[],uint256[])": "public view sequencerNotDown(creditor)",
+    "getValuesInNumeraire(address,address,address[],uint256[],uint256[])": "external view",
+    "getTotalValue(address,address,address[],uint256[],uint256[])": "external view",
+    "getCollateralValue(address,address,address[],uint256[],uint256[])": "external view",
+    "getLiquidationValue(address,address,address[],uint256[],uint256[])": "external view"
+  }
+}

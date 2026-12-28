@@ -46,6 +46,26 @@ contract GetUsdValueExposureToUnderlyingAssetAfterDeposit_RegistryL2_Fuzz_Test i
         );
     }
 
+    function testFuzz_Revert_getUsdValueExposureToUnderlyingAssetAfterDeposit_UnknownAsset(
+        address creditor,
+        address underlyingAsset,
+        uint256 underlyingAssetId,
+        uint256 exposureAssetToUnderlyingAsset,
+        int256 deltaExposureAssetToUnderlyingAsset
+    ) public {
+        vm.assume(!registry.inRegistry(underlyingAsset));
+
+        vm.prank(address(derivedAM));
+        vm.expectRevert(bytes(""));
+        registry.getUsdValueExposureToUnderlyingAssetAfterDeposit(
+            creditor,
+            underlyingAsset,
+            underlyingAssetId,
+            exposureAssetToUnderlyingAsset,
+            deltaExposureAssetToUnderlyingAsset
+        );
+    }
+
     function testFuzz_Success_getUsdValueExposureToUnderlyingAssetAfterDeposit(
         address upperAssetModule,
         address underlyingAsset,

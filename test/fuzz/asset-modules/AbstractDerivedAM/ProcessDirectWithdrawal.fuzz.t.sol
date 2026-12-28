@@ -62,4 +62,80 @@ contract ProcessDirectWithdrawal_AbstractDerivedAM_Fuzz_Test is AbstractDerivedA
         vm.prank(address(registry));
         derivedAM.processDirectWithdrawal(assetState.creditor, assetState.asset, assetState.assetId, uint256(-amount));
     }
+
+    function testFuzz_Success_processDirectWithdrawal_DerivedUnderlyingAsset(
+        DerivedAMProtocolState memory protocolState,
+        DerivedAMAssetState memory assetState,
+        DerivedAMProtocolState memory underlyingProtocolState,
+        DerivedAMAssetState memory underlyingAssetState,
+        UnderlyingAssetModuleState memory underlyingPMState,
+        uint256 amount
+    ) public {
+        // Given: The underlying asset is a derived asset with its own underlying asset.
+        vm.assume(underlyingAssetState.asset != underlyingAssetState.underlyingAsset);
+        (underlyingProtocolState, underlyingAssetState, underlyingPMState,,) =
+            givenNonRevertingWithdrawal(underlyingProtocolState, underlyingAssetState, underlyingPMState, 0, 0);
+
+        // And: The exposure to the underlying asset covers the last exposure of the asset to it.
+        assetState.assetId = bound(assetState.assetId, 0, type(uint96).max);
+        assetState.exposureAssetToUnderlyingAsset =
+            bound(assetState.exposureAssetToUnderlyingAsset, 1, type(uint112).max);
+        underlyingAssetState.exposureAssetLast = uint112(
+            bound(
+                underlyingAssetState.exposureAssetLast,
+                assetState.lastExposureAssetToUnderlyingAsset,
+                assetState.exposureAssetToUnderlyingAsset > assetState.lastExposureAssetToUnderlyingAsset
+                    ? type(uint112).max
+                        - (assetState.exposureAssetToUnderlyingAsset - assetState.lastExposureAssetToUnderlyingAsset)
+                    : type(uint112).max
+            )
+        );
+        uint256 underlyingExposureExpected = underlyingAssetState.exposureAssetLast
+            + assetState.exposureAssetToUnderlyingAsset - assetState.lastExposureAssetToUnderlyingAsset;
+
+        // And: The asset has its part of the USD exposure of the underlying asset.
+        uint256 usdExposureExpected = usdExposureToUnderlyingAsset(underlyingAssetState, underlyingPMState)
+            * assetState.exposureAssetToUnderlyingAsset / underlyingExposureExpected;
+
+        // And: The USD exposure to the protocol is the sum over its assets.
+        assetState.lastUsdExposureAsset = uint112(bound(assetState.lastUsdExposureAsset, 0, type(uint112).max - 1));
+        uint256 usdExposureOtherAssets = bound(
+            protocolState.lastUsdExposureProtocol,
+            0,
+            type(uint112).max - 1
+                - (usdExposureExpected > assetState.lastUsdExposureAsset
+                        ? usdExposureExpected
+                        : assetState.lastUsdExposureAsset)
+        );
+        protocolState.lastUsdExposureProtocol = uint112(usdExposureOtherAssets + assetState.lastUsdExposureAsset);
+
+        // And: State is persisted.
+        setDerivedUnderlyingAsset(assetState, underlyingProtocolState, underlyingAssetState, underlyingPMState);
+        setDerivedAMAssetState(assetState);
+        setDerivedAMProtocolState(protocolState, assetState.creditor);
+
+        // When: "Registry" calls "processDirectWithdrawal".
+        amount = bound(amount, 0, assetState.exposureAssetLast);
+        vm.prank(address(registry));
+        derivedAM.processDirectWithdrawal(assetState.creditor, assetState.asset, assetState.assetId, amount);
+
+        // Then: The exposure to the underlying asset is updated.
+        (uint256 exposure, uint256 usdExposure) = underlyingDerivedAM.getAssetExposureLast(
+            assetState.creditor,
+            underlyingDerivedAM.getKeyFromAsset(underlyingAssetState.asset, underlyingAssetState.assetId)
+        );
+        assertEq(exposure, underlyingExposureExpected);
+        assertEq(usdExposure, usdExposureToUnderlyingAsset(underlyingAssetState, underlyingPMState));
+
+        // And: The exposure to the asset is updated.
+        (exposure, usdExposure) = derivedAM.getAssetExposureLast(
+            assetState.creditor, derivedAM.getKeyFromAsset(assetState.asset, assetState.assetId)
+        );
+        assertEq(exposure, assetState.exposureAssetLast - amount);
+        assertEq(usdExposure, usdExposureExpected);
+
+        // And: The USD exposure to the protocol is updated.
+        (uint112 lastUsdExposureProtocol,,) = derivedAM.riskParams(assetState.creditor);
+        assertEq(lastUsdExposureProtocol, usdExposureOtherAssets + usdExposureExpected);
+    }
 }

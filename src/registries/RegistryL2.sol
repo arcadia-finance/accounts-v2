@@ -73,7 +73,7 @@ contract RegistryL2 is IRegistry, RegistryGuardian {
 
     // Struct with the risk parameters for a specific Creditor.
     struct RiskParameters {
-        // The minimum USD-value of assets that are taken into account, 18 decimals precision.
+        // The USD-value that is subtracted from the value of each asset, 18 decimals precision.
         uint128 minUsdValue;
         // The grace period after the sequencer is back up,
         // during which no transactions relying on pricing logic can be executed
@@ -364,7 +364,7 @@ contract RegistryL2 is IRegistry, RegistryGuardian {
     /**
      * @notice Sets the risk parameters for a given Creditor.
      * @param creditor The contract address of the Creditor.
-     * @param minUsdValue The minimum USD-value of assets that are taken into account for the Creditor,
+     * @param minUsdValue The USD-value that is subtracted from the value of each asset for the Creditor,
      * denominated in USD with 18 decimals precision.
      * @param gracePeriod The grace period after the sequencer is back up,
      * during which no transactions relying on pricing logic can be executed
@@ -635,9 +635,9 @@ contract RegistryL2 is IRegistry, RegistryGuardian {
      * and the corresponding risk factors for each asset for the given Creditor.
      * @dev The function getValuesInUsdRecursive should only be called by Derived Asset Modules for recursive pricing of assets
      * and should NOT be used by external contracts.
-     * This function does not do sanity checks such as:
+     * This function does not:
      *  - Check if the sequencer is down or is back up less than the grace period.
-     *  - Check if the value of the asset exceeds a minimal value to prevent dust attacks.
+     *  - Subtract "minUsdValue" from the value of each asset.
      */
     function getValuesInUsdRecursive(
         address creditor,
@@ -664,10 +664,9 @@ contract RegistryL2 is IRegistry, RegistryGuardian {
      * @param assets Array of the contract addresses of the assets.
      * @param assetIds Array of the ids of the assets.
      * @param assetAmounts Array with the amounts of the assets.
-     * @return valuesAndRiskFactors The values of the assets, denominated in USD with 18 Decimals precision
+     * @return valuesAndRiskFactors The values of the assets minus "minUsdValue", denominated in USD with 18 Decimals precision
      * and the corresponding risk factors for each asset for the given Creditor.
      * @dev getValuesInUsd is a function for internal calculations and should NOT be used by external contracts.
-     * The function has a visibility public since it is also called by Derived Asset Modules for recursive pricing of assets.
      */
     function getValuesInUsd(
         address creditor,
@@ -678,6 +677,7 @@ contract RegistryL2 is IRegistry, RegistryGuardian {
         uint256 length = assets.length;
         valuesAndRiskFactors = new AssetValueAndRiskFactors[](length);
 
+        uint256 assetValue;
         uint256 minUsdValue = riskParams[creditor].minUsdValue;
         for (uint256 i; i < length; ++i) {
             (
@@ -687,9 +687,10 @@ contract RegistryL2 is IRegistry, RegistryGuardian {
             ) =
                 IAssetModule(assetToAssetInformation[assets[i]].assetModule)
                     .getValue(creditor, assets[i], assetIds[i], assetAmounts[i]);
-            // If asset value is too low, set to zero.
+            // Subtract the minimum value, if asset value is too low, set to zero.
             // This is done to prevent dust attacks which may make liquidations unprofitable.
-            if (valuesAndRiskFactors[i].assetValue < minUsdValue) valuesAndRiskFactors[i].assetValue = 0;
+            assetValue = valuesAndRiskFactors[i].assetValue;
+            valuesAndRiskFactors[i].assetValue = assetValue > minUsdValue ? assetValue - minUsdValue : 0;
         }
     }
 

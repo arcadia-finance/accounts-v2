@@ -8,6 +8,7 @@ import { AbstractPrimaryAM_Fuzz_Test } from "./_AbstractPrimaryAM.fuzz.t.sol";
 import { BitPackingLib } from "../../../../src/libraries/BitPackingLib.sol";
 import { OracleModuleMock } from "../../../utils/mocks/oracle-modules/OracleModuleMock.sol";
 import { PrimaryAM } from "../../../../src/asset-modules/abstracts/AbstractPrimaryAM.sol";
+import { RegistryErrors } from "../../../../src/libraries/Errors.sol";
 
 /**
  * @notice Fuzz tests for the function "checkOracleSequence" of contract "AbstractPrimaryAM".
@@ -90,6 +91,16 @@ contract CheckOracleSequence_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM_Fu
         assetModule.setOracles(asset, assetId, oracleSequenceNew);
     }
 
+    function testFuzz_Revert_setOracles_UnknownAsset(address asset, uint96 assetId, bytes32 oracleSequenceNew) public {
+        // Given: An asset that is not added to the Asset Module.
+
+        // When: Calling setOracles(asset, assetId, oracleSequenceNew).
+        // Then: It reverts with Min1Oracle.
+        vm.prank(users.owner);
+        vm.expectRevert(RegistryErrors.Min1Oracle.selector);
+        assetModule.setOracles(asset, assetId, oracleSequenceNew);
+    }
+
     function testFuzz_Revert_setOracles_OldOraclesActive(
         address asset,
         uint256 assetId,
@@ -106,6 +117,30 @@ contract CheckOracleSequence_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM_Fu
 
         vm.prank(users.owner);
         vm.expectRevert(PrimaryAM.OracleStillActive.selector);
+        assetModule.setOracles(asset, assetId, oracleSequenceNew);
+    }
+
+    function testFuzz_Revert_setOracles_ZeroNewOracles(
+        address asset,
+        uint96 assetId,
+        uint256 lengthOld,
+        bool[3] memory directionsOld,
+        uint80[3] memory oraclesOld,
+        bytes32 oracleSequenceNew
+    ) public {
+        // Given: An asset with a sequence of oracles, of which one is not active anymore.
+        lengthOld = bound(lengthOld, 1, 3);
+        addOracles(lengthOld, directionsOld, oraclesOld);
+        assetModule.setAssetInformation(asset, assetId, 0, getOracleSequence(lengthOld, directionsOld, oraclesOld));
+        oracleModule.setIsActive(oraclesOld[0], false);
+
+        // And: The new sequence has no oracles.
+        oracleSequenceNew = oracleSequenceNew << 2;
+
+        // When: Calling setOracles(asset, assetId, oracleSequenceNew).
+        // Then: It reverts with Min1Oracle.
+        vm.prank(users.owner);
+        vm.expectRevert(RegistryErrors.Min1Oracle.selector);
         assetModule.setOracles(asset, assetId, oracleSequenceNew);
     }
 
@@ -145,6 +180,41 @@ contract CheckOracleSequence_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM_Fu
         assetModule.setOracles(asset, assetId, oracleSequenceNew);
     }
 
+    function testFuzz_Revert_setOracles_NewOracleInactive(
+        address asset,
+        uint96 assetId,
+        uint256 lengthOld,
+        bool[3] memory directionsOld,
+        uint80[3] memory oraclesOld,
+        uint256 lengthNew,
+        bool[3] memory directionsNew,
+        uint80[3] memory oraclesNew,
+        uint256 index
+    ) public {
+        // Given: An asset with a sequence of oracles, of which one is not active anymore.
+        lengthOld = bound(lengthOld, 1, 3);
+        addOracles(lengthOld, directionsOld, oraclesOld);
+        assetModule.setAssetInformation(asset, assetId, 0, getOracleSequence(lengthOld, directionsOld, oraclesOld));
+        oracleModule.setIsActive(oraclesOld[0], false);
+
+        // And: A new sequence that ends in USD.
+        lengthNew = bound(lengthNew, 1, 3);
+        for (uint256 i; i < lengthNew; ++i) {
+            vm.assume(oraclesOld[0] != oraclesNew[i]);
+        }
+        addOracles(lengthNew, directionsNew, oraclesNew);
+        bytes32 oracleSequenceNew = getOracleSequence(lengthNew, directionsNew, oraclesNew);
+
+        // And: One of the new oracles is not active.
+        oracleModule.setIsActive(oraclesNew[bound(index, 0, lengthNew - 1)], false);
+
+        // When: Calling setOracles(asset, assetId, oracleSequenceNew).
+        // Then: It reverts with BadOracleSequence.
+        vm.prank(users.owner);
+        vm.expectRevert(PrimaryAM.BadOracleSequence.selector);
+        assetModule.setOracles(asset, assetId, oracleSequenceNew);
+    }
+
     function testFuzz_Revert_setOracles_BadSequence(
         address asset,
         uint96 assetId,
@@ -152,13 +222,13 @@ contract CheckOracleSequence_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM_Fu
         bool[3] memory directionsOld,
         uint80[3] memory oraclesOld,
         bool directionNew,
-        uint80 oracleNew
+        uint80 oracleNew,
+        bool active
     ) public {
         // Add the old oracles and set the oracle sequence for the asset.
         lengthOld = bound(lengthOld, 1, 3);
         addOracles(lengthOld, directionsOld, oraclesOld);
-        bytes32 oracleSequenceOld = getOracleSequence(lengthOld, directionsOld, oraclesOld);
-        assetModule.setAssetInformation(asset, assetId, 0, oracleSequenceOld);
+        assetModule.setAssetInformation(asset, assetId, 0, getOracleSequence(lengthOld, directionsOld, oraclesOld));
 
         // And: one of the old oracles is not active anymore.
         vm.assume(oraclesOld[0] != oracleNew);
@@ -167,7 +237,7 @@ contract CheckOracleSequence_AbstractPrimaryAM_Fuzz_Test is AbstractPrimaryAM_Fu
         // And: new oracles have a bad sequence.
         (bytes16 baseAsset, bytes16 quoteAsset) =
             directionNew ? (bytes16("A"), bytes16("NON_USD")) : (bytes16("NON_USD"), bytes16("A"));
-        addMockedOracle(oracleNew, 0, baseAsset, quoteAsset, false);
+        addMockedOracle(oracleNew, 0, baseAsset, quoteAsset, active);
         uint80[] memory oraclesIds = new uint80[](1);
         oraclesIds[0] = oracleNew;
         bool[] memory baseToQuoteAsset = new bool[](1);

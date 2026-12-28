@@ -140,4 +140,103 @@ contract GetValuesInUsd_RegistryL1_Fuzz_Test is RegistryL1_Fuzz_Test {
         assertEq(valuesAndRiskFactors[0].collateralFactor, collateralFactor);
         assertEq(valuesAndRiskFactors[0].liquidationFactor, liquidationFactor);
     }
+
+    function testFuzz_Success_getValuesInUsd_AboveMinUsdValue(
+        address asset,
+        uint96 assetId,
+        uint256 assetValue,
+        uint128 minUsdValue
+    ) public {
+        // Given: An asset for which the amount is equal to the value in USD.
+        registry_.setAssetModule(asset, address(primaryAM));
+        setPrimaryAMOracle(asset, assetId, 1, 1);
+
+        // And: The value of the asset is above "minUsdValue".
+        minUsdValue = uint128(bound(minUsdValue, 1, type(uint128).max));
+        assetValue = bound(assetValue, uint256(minUsdValue) + 1, type(uint256).max);
+        vm.prank(users.riskManager);
+        registry_.setRiskParameters(address(creditorUsd), minUsdValue, type(uint64).max);
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = asset;
+        uint256[] memory assetIds = new uint256[](1);
+        assetIds[0] = assetId;
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = assetValue;
+
+        AssetValueAndRiskFactors[] memory valuesAndRiskFactors =
+            registry_.getValuesInUsd(address(creditorUsd), assetAddresses, assetIds, assetAmounts);
+
+        assertEq(valuesAndRiskFactors[0].assetValue, assetValue - minUsdValue);
+    }
+
+    function testFuzz_Success_getValuesInUsd_EqualToMinUsdValue(
+        address asset,
+        uint96 assetId,
+        uint256 assetAmount,
+        uint64 assetUnit,
+        uint256 usdValue
+    ) public {
+        registry_.setAssetModule(asset, address(primaryAM));
+
+        // Given: The value of the asset is non-zero and fits in "minUsdValue".
+        assetUnit = uint64(bound(assetUnit, 1, type(uint64).max));
+        usdValue = bound(usdValue, 1, uint256(type(uint128).max) * assetUnit);
+        assetAmount =
+            bound(assetAmount, (assetUnit - 1) / usdValue + 1, uint256(type(uint128).max) * assetUnit / usdValue);
+        setPrimaryAMOracle(asset, assetId, assetUnit, usdValue);
+
+        // And: "minUsdValue" is equal to the value of the asset.
+        uint256 assetValue = assetAmount * usdValue / assetUnit;
+        vm.prank(users.riskManager);
+        registry_.setRiskParameters(address(creditorUsd), uint128(assetValue), type(uint64).max);
+
+        address[] memory assetAddresses = new address[](1);
+        assetAddresses[0] = asset;
+        uint256[] memory assetIds = new uint256[](1);
+        assetIds[0] = assetId;
+        uint256[] memory assetAmounts = new uint256[](1);
+        assetAmounts[0] = assetAmount;
+
+        AssetValueAndRiskFactors[] memory valuesAndRiskFactors =
+            registry_.getValuesInUsd(address(creditorUsd), assetAddresses, assetIds, assetAmounts);
+
+        assertEq(valuesAndRiskFactors[0].assetValue, 0);
+    }
+
+    function testFuzz_Success_getValuesInUsd_MultipleAssets(
+        address asset,
+        uint96 assetId,
+        uint256[3] memory assetValues,
+        uint128 minUsdValue
+    ) public {
+        registry_.setAssetModule(asset, address(primaryAM));
+
+        // Given: The value of an asset is equal to its amount.
+        setPrimaryAMOracle(asset, assetId, 1e18, 1e18);
+
+        // And: The value of the first and last asset is at least "minUsdValue", that of the second at most.
+        assetValues[0] = bound(assetValues[0], minUsdValue, type(uint128).max);
+        assetValues[1] = bound(assetValues[1], 0, minUsdValue);
+        assetValues[2] = bound(assetValues[2], minUsdValue, type(uint128).max);
+
+        vm.prank(users.riskManager);
+        registry_.setRiskParameters(address(creditorUsd), minUsdValue, type(uint64).max);
+
+        address[] memory assetAddresses = new address[](3);
+        uint256[] memory assetIds = new uint256[](3);
+        uint256[] memory assetAmounts = new uint256[](3);
+        for (uint256 i; i < 3; ++i) {
+            assetAddresses[i] = asset;
+            assetIds[i] = assetId;
+            assetAmounts[i] = assetValues[i];
+        }
+
+        AssetValueAndRiskFactors[] memory valuesAndRiskFactors =
+            registry_.getValuesInUsd(address(creditorUsd), assetAddresses, assetIds, assetAmounts);
+
+        assertEq(valuesAndRiskFactors[0].assetValue, assetValues[0] - minUsdValue);
+        assertEq(valuesAndRiskFactors[1].assetValue, 0);
+        assertEq(valuesAndRiskFactors[2].assetValue, assetValues[2] - minUsdValue);
+    }
 }

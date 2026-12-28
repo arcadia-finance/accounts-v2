@@ -52,6 +52,7 @@ abstract contract AbstractDerivedAM_Fuzz_Test is Fuzz_Test {
     DerivedAMMock internal derivedAM;
     OracleModuleMock internal oracleModule;
     PrimaryAMMock internal primaryAM;
+    DerivedAMMock internal underlyingDerivedAM;
 
     uint256 internal constant PRIMARY_AM_ORACLE_ID = 999;
     // forge-lint: disable-end(mixed-case-variable)
@@ -69,9 +70,11 @@ abstract contract AbstractDerivedAM_Fuzz_Test is Fuzz_Test {
 
         primaryAM = new PrimaryAMMock(users.owner, address(registry), 0);
         oracleModule = new OracleModuleMock(users.owner, address(registry));
+        underlyingDerivedAM = new DerivedAMMock(users.owner, address(registry), 0);
 
         registry.addAssetModule(address(derivedAM));
         registry.addAssetModule(address(primaryAM));
+        registry.addAssetModule(address(underlyingDerivedAM));
 
         // We assume conversion rate and price of underlying asset both equal to 1.
         // Conversion rate and prices of underlying assets will be tested in specific asset modules.
@@ -150,6 +153,89 @@ abstract contract AbstractDerivedAM_Fuzz_Test is Fuzz_Test {
             underlyingPMState.assetUnit,
             underlyingPMState.rateInUsd
         );
+    }
+
+    function setTwoUnderlyingAssets(
+        address creditor,
+        address asset,
+        uint256 assetId,
+        address[2] memory underlyingAssets,
+        uint256[2] memory amounts,
+        uint256[2] memory ratesInUsd
+    ) internal {
+        // State: an asset with two underlying assets, each with its own amount and rate.
+        address[] memory underlyingAssets_ = new address[](2);
+        uint256[] memory amounts_ = new uint256[](2);
+        for (uint256 i; i < 2; ++i) {
+            (underlyingAssets_[i], amounts_[i]) = (underlyingAssets[i], amounts[i]);
+            registry.setAssetModule(underlyingAssets[i], address(primaryAM));
+            primaryAM.setExposure(creditor, underlyingAssets[i], 0, 0, type(uint112).max);
+
+            uint256 oracleId = PRIMARY_AM_ORACLE_ID + i;
+            addMockedOracle(oracleId, ratesInUsd[i], bytes16("A"), bytes16("USD"), true);
+            uint80[] memory oracleIds = new uint80[](1);
+            oracleIds[0] = uint80(oracleId);
+            bool[] memory baseToQuoteAsset = new bool[](1);
+            baseToQuoteAsset[0] = true;
+            primaryAM.setAssetInformation(underlyingAssets[i], 0, 1, BitPackingLib.pack(baseToQuoteAsset, oracleIds));
+        }
+        derivedAM.addAsset(asset, assetId, underlyingAssets_, new uint256[](2));
+        derivedAM.setUnderlyingAssetsAmounts(amounts_);
+        derivedAM.setUsdExposureProtocol(creditor, type(uint112).max, 0);
+    }
+
+    function setMovedExposure(
+        DerivedAMAssetState memory assetState,
+        address[2] memory underlyingAssets,
+        uint256[2] memory lastAmounts,
+        uint256[2] memory amounts,
+        uint256[2] memory otherExposures,
+        uint256[2] memory ratesInUsd
+    ) internal {
+        // State: an asset with other amounts of its underlying assets than at its last deposit.
+        setTwoUnderlyingAssets(
+            assetState.creditor, assetState.asset, assetState.assetId, underlyingAssets, lastAmounts, ratesInUsd
+        );
+        derivedAM.processDeposit(
+            assetState.creditor,
+            derivedAM.getKeyFromAsset(assetState.asset, assetState.assetId),
+            assetState.exposureAssetLast
+        );
+
+        uint256[] memory amounts_ = new uint256[](2);
+        for (uint256 i; i < 2; ++i) {
+            amounts_[i] = amounts[i];
+            primaryAM.setExposure(
+                assetState.creditor,
+                underlyingAssets[i],
+                0,
+                uint112(lastAmounts[i] + otherExposures[i]),
+                type(uint112).max
+            );
+        }
+        derivedAM.setUnderlyingAssetsAmounts(amounts_);
+    }
+
+    // forge-lint: disable-next-item(mixed-case-function,mixed-case-variable)
+    function setDerivedUnderlyingAsset(
+        DerivedAMAssetState memory assetState,
+        DerivedAMProtocolState memory underlyingProtocolState,
+        DerivedAMAssetState memory underlyingAssetState,
+        UnderlyingAssetModuleState memory underlyingPMState
+    ) internal {
+        // State: an asset of which the underlying asset is an asset of another derived module.
+        assetState.underlyingAsset = underlyingAssetState.asset;
+        assetState.underlyingAssetId = underlyingAssetState.assetId;
+        underlyingAssetState.creditor = assetState.creditor;
+
+        DerivedAMMock derivedAM_ = derivedAM;
+        derivedAM = underlyingDerivedAM;
+        setDerivedAMProtocolState(underlyingProtocolState, underlyingAssetState.creditor);
+        setDerivedAMAssetState(underlyingAssetState);
+        derivedAM = derivedAM_;
+
+        registry.setAssetModule(underlyingAssetState.asset, address(underlyingDerivedAM));
+        setUnderlyingAssetModuleState(underlyingAssetState, underlyingPMState);
     }
 
     // forge-lint: disable-next-item(mixed-case-variable)

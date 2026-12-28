@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { ILeafVoter } from "../../../utils/fixtures/metadex03/interfaces/ILeafVoter.sol";
 import { StakedMetadex03AM_Fuzz_Test, StakingAM } from "./_StakedMetadex03AM.fuzz.t.sol";
 
 /**
@@ -23,6 +24,63 @@ contract RewardOf_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Test {
                               TESTS
     //////////////////////////////////////////////////////////////*/
 
+    function testFuzz_Revert_rewardOf_NonExistingPosition(uint256 positionId) public {
+        // Given: No position is minted.
+
+        // When: Calling rewardOf().
+        // Then: It reverts.
+        vm.expectRevert(bytes(""));
+        stakedMetadex03AM.rewardOf(positionId);
+    }
+
+    function testFuzz_Success_rewardOf_ChainPaused(
+        StakingAMStateForAsset memory assetState,
+        StakingAM.PositionState memory positionState,
+        StakingAMStateForSurplus memory surplusState,
+        uint96 positionId
+    ) public {
+        // Given: The pool and its gauge are onboarded.
+        _addGauge();
+
+        // And: A valid state is persisted for a non-zero position.
+        givenValidStakingAMStateMetadex03(assetState, positionState, surplusState);
+        positionId = uint96(bound(positionId, 1, type(uint96).max));
+        setStakedMetadex03AMState(assetState, positionState, surplusState, address(metadex03Pool), positionId);
+
+        // And: The chain is paused.
+        setChainStatus(ILeafVoter.ChainStatus.Paused);
+
+        // When: Calling rewardOf().
+        uint256 reward = stakedMetadex03AM.rewardOf(positionId);
+
+        // Then: It returns the credited reward alone.
+        assertEq(reward, positionState.lastRewardPosition);
+    }
+
+    function testFuzz_Success_rewardOf_ChainSuspended(
+        StakingAMStateForAsset memory assetState,
+        StakingAM.PositionState memory positionState,
+        StakingAMStateForSurplus memory surplusState,
+        uint96 positionId
+    ) public {
+        // Given: The pool and its gauge are onboarded.
+        _addGauge();
+
+        // And: A valid state is persisted for a non-zero position.
+        givenValidStakingAMStateMetadex03(assetState, positionState, surplusState);
+        positionId = uint96(bound(positionId, 1, type(uint96).max));
+        setStakedMetadex03AMState(assetState, positionState, surplusState, address(metadex03Pool), positionId);
+
+        // And: The chain is suspended.
+        setChainStatus(ILeafVoter.ChainStatus.Suspended);
+
+        // When: Calling rewardOf().
+        uint256 reward = stakedMetadex03AM.rewardOf(positionId);
+
+        // Then: It returns the credited reward alone.
+        assertEq(reward, positionState.lastRewardPosition);
+    }
+
     function testFuzz_Success_rewardOf(
         StakingAMStateForAsset memory assetState,
         StakingAM.PositionState memory positionState,
@@ -36,6 +94,30 @@ contract RewardOf_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Test {
         givenValidStakingAMStateMetadex03(assetState, positionState, surplusState);
         positionId = uint96(bound(positionId, 1, type(uint96).max));
         setStakedMetadex03AMState(assetState, positionState, surplusState, address(metadex03Pool), positionId);
+
+        // When: Calling rewardOf().
+        uint256 reward = stakedMetadex03AM.rewardOf(positionId);
+
+        // Then: It returns the credited reward plus what the staker of the position earned.
+        assertEq(reward, uint256(positionState.lastRewardPosition) + assetState.currentRewardGlobal);
+    }
+
+    function testFuzz_Success_rewardOf_ChainSunset(
+        StakingAMStateForAsset memory assetState,
+        StakingAM.PositionState memory positionState,
+        StakingAMStateForSurplus memory surplusState,
+        uint96 positionId
+    ) public {
+        // Given: The pool and its gauge are onboarded.
+        _addGauge();
+
+        // And: A valid state is persisted for a non-zero position.
+        givenValidStakingAMStateMetadex03(assetState, positionState, surplusState);
+        positionId = uint96(bound(positionId, 1, type(uint96).max));
+        setStakedMetadex03AMState(assetState, positionState, surplusState, address(metadex03Pool), positionId);
+
+        // And: The chain is sunset.
+        setChainStatus(ILeafVoter.ChainStatus.Sunset);
 
         // When: Calling rewardOf().
         uint256 reward = stakedMetadex03AM.rewardOf(positionId);

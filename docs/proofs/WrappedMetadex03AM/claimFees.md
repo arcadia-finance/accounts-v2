@@ -1,0 +1,10 @@
+# WrappedMetadex03AM.claimFees
+
+Code: `src/asset-modules/Aerodrome-Finance/WrappedAerodromeAM.sol` `claimFees` (:459-491), `src/asset-modules/Metadex03/WrappedMetadex03AM.sol` `_claimFees` (:47-49). The pool, its tokens and a caller with code are mocks at fixed addresses. The pool pays any two words as fees or reverts with any word, a transfer returns any word or reverts. Not covered here: a token that returns no data from a transfer. Any caller, with or without code, any owner and any stored words of the position and its pool. The fees added to the pool and the position are the output of `_getFeeBalances` for what the pool pays, or its revert: [_getFeeBalances.md](_getFeeBalances.md) has the formula.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| it reverts at its first failing check: `REENTRANCY`, `NotOwner`, the revert of the pool, no data for fees that do not fit, `TRANSFER_FAILED` for the fees of token0 and those of token1 | proven | test/symbolic/asset-modules/WrappedMetadex03AM/WrappedMetadex03AM.symbolic.t.sol:771 `prove_claimFees_RevertsAtItsFirstFailingCheckAndPaysTheFees`, test/symbolic/asset-modules/WrappedMetadex03AM/WrappedMetadex03AM.symbolic.t.sol:945 `prove_mint_increaseLiquidity_decreaseLiquidity_burn_claimFees_skim_RevertWhileLocked` |
+| else it claims the fees of the pool to the asset module, pays the owner the stored and the new fees of the position in both tokens, and returns them | proven | test/symbolic/asset-modules/WrappedMetadex03AM/WrappedMetadex03AM.symbolic.t.sol:771 `prove_claimFees_RevertsAtItsFirstFailingCheckAndPaysTheFees` |
+| the stored fees are zero after it, `amountWrapped` and `totalWrapped` do not change, and only the slots of the pool, the position and the lock are written | proven | test/symbolic/asset-modules/WrappedMetadex03AM/WrappedMetadex03AM.symbolic.t.sol:771 `prove_claimFees_RevertsAtItsFirstFailingCheckAndPaysTheFees` |
+| it emits `FeesPaid` | proven | test/symbolic/asset-modules/WrappedMetadex03AM/WrappedMetadex03AM.symbolic.t.sol:771 `prove_claimFees_RevertsAtItsFirstFailingCheckAndPaysTheFees` |

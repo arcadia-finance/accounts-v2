@@ -24,9 +24,9 @@ library Constants {
     uint256 internal constant SFT_ORACLE_DECIMALS = 10;
 
     // See src/test_old/MerkleTrees
-    bytes32 internal constant PROOF_3_TO_4 = keccak256(abi.encodePacked(uint256(3), uint256(4)));
-    bytes32 internal constant PROOF_4_TO_3 = keccak256(abi.encodePacked(uint256(4), uint256(3)));
-    bytes32 internal constant ROOT = 0x99944c1b57b38263b300dc18654ff59ce2e057f927d68306cf820299735acac1;
+    bytes32 internal constant PROOF_5_TO_4 = keccak256(abi.encodePacked(uint256(5), uint256(4)));
+    bytes32 internal constant PROOF_4_TO_5 = keccak256(abi.encodePacked(uint256(4), uint256(5)));
+    bytes32 internal constant ROOT = 0x86f4d0a534a9d2b5ac2090f35d565e4f8903253e6eaaa93934821124d994b7f7;
 
     // Those are fixed values set for the instance of "creditorWithParams"
     address internal constant LIQUIDATOR = address(666);

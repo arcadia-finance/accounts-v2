@@ -107,6 +107,34 @@ contract ProcessIndirectDeposit_Metadex03CLAM_Fuzz_Test is Metadex03CLAM_Fuzz_Te
         );
     }
 
+    function testFuzz_Revert_processIndirectDeposit_ZeroLiquidity(
+        address creditor,
+        uint256 exposureUpperAssetToAsset,
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper
+    ) public {
+        // Given: An initialised pool of the two underlying tokens.
+        tickCurrent = int24(bound(tickCurrent, TickMath.MIN_TICK, TickMath.MAX_TICK - 1));
+        pool = createPoolMetadex03CL(address(token0), address(token1), 1, TickMath.getSqrtRatioAtTick(tickCurrent), 300);
+
+        // And: A position without liquidity.
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) =
+            addLiquidityMetadex03CL(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+        removeLiquidity(tokenId);
+
+        // When: An indirect deposit of the position is processed.
+        // Then: It reverts.
+        vm.prank(address(registry));
+        vm.expectRevert(SlipstreamAM.ZeroLiquidity.selector);
+        metadex03CLAM.processIndirectDeposit(
+            creditor, address(metadex03PositionManager), tokenId, exposureUpperAssetToAsset, 1
+        );
+    }
+
     function testFuzz_Success_processIndirectDeposit_DepositAmountOne(ProcessInputs memory inputs) public {
         // Given: An initialised pool of the two underlying tokens, priced at the ratio of their usd prices.
         (inputs.priceToken0, inputs.priceToken1) = givenValidPrices(inputs.priceToken0, inputs.priceToken1);

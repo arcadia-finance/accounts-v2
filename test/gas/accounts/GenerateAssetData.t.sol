@@ -5,10 +5,10 @@
 pragma solidity ^0.8.0;
 
 import { Gas_Test } from "../Gas.t.sol";
-import { AccountV3 } from "../../../src/accounts/AccountV3.sol";
+import { AccountV5 } from "../../../src/accounts/AccountV5.sol";
 
 /**
- * @notice Fuzz tests for the function "closeMarginAccount" of contract "AccountV3".
+ * @notice Fuzz tests for the function "closeMarginAccount" of contract "AccountV5".
  */
 contract GenerateAssetData_Accounts_Gas_Test is Gas_Test {
     /* ///////////////////////////////////////////////////////////////
@@ -24,7 +24,7 @@ contract GenerateAssetData_Accounts_Gas_Test is Gas_Test {
         Gas_Test.setUp();
 
         vm.prank(users.accountOwner);
-        newAccount = factory.createAccount(1_000_000, 3, address(creditorStable1));
+        newAccount = factory.createAccount(1_000_000, 5, address(creditorStable1));
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -33,7 +33,7 @@ contract GenerateAssetData_Accounts_Gas_Test is Gas_Test {
 
     function testGas_GenerateAssetData_Single_ERC20() public {
         vm.pauseGasMetering();
-        AccountV3 account = AccountV3(newAccount);
+        AccountV5 account = AccountV5(newAccount);
 
         vm.prank(users.tokenCreator);
         mockERC20.stable1.mint(users.accountOwner, 1000 * 10 ** 18);

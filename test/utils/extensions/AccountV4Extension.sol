@@ -31,59 +31,26 @@ contract AccountV4Extension is AccountV4 {
         registry = registry_;
     }
 
-    function getCoolDownPeriod() public pure returns (uint256 coolDownPeriod) {
-        coolDownPeriod = COOL_DOWN_PERIOD;
+    function setLiquidator(address liquidator_) public {
+        liquidator = liquidator_;
     }
 
-    function generateAssetData()
-        public
-        view
-        returns (address[] memory assetAddresses, uint256[] memory assetIds, uint256[] memory assetAmounts)
-    {
-        uint256 totalLength;
-        unchecked {
-            totalLength = erc20Stored.length + erc721Stored.length + erc1155Stored.length;
-        } // Cannot realistically overflow.
-        assetAddresses = new address[](totalLength);
-        assetIds = new uint256[](totalLength);
-        assetAmounts = new uint256[](totalLength);
+    function setMinimumMargin(uint96 minimumMargin_) public {
+        minimumMargin = minimumMargin_;
+    }
 
-        uint256 i;
-        uint256 erc20StoredLength = erc20Stored.length;
-        address cacheAddr;
-        for (; i < erc20StoredLength; ++i) {
-            cacheAddr = erc20Stored[i];
-            assetAddresses[i] = cacheAddr;
-            // Gas: no need to store 0, index will continue anyway.
-            // assetIds[i] = 0;
-            assetAmounts[i] = erc20Balances[cacheAddr];
-        }
+    function setNumeraire(address numeraire_) public {
+        numeraire = numeraire_;
+    }
 
-        uint256 j;
-        uint256 erc721StoredLength = erc721Stored.length;
-        for (; j < erc721StoredLength; ++j) {
-            cacheAddr = erc721Stored[j];
-            assetAddresses[i] = cacheAddr;
-            assetIds[i] = erc721TokenIds[j];
-            assetAmounts[i] = 1;
-            unchecked {
-                ++i;
-            }
-        }
+    function getLengths() external view returns (uint256, uint256, uint256, uint256, uint256) {
+        return (
+            erc20Stored.length, erc721Stored.length, erc721TokenIds.length, erc1155Stored.length, erc1155TokenIds.length
+        );
+    }
 
-        uint256 k;
-        uint256 erc1155StoredLength = erc1155Stored.length;
-        uint256 cacheId;
-        for (; k < erc1155StoredLength; ++k) {
-            cacheAddr = erc1155Stored[k];
-            cacheId = erc1155TokenIds[k];
-            assetAddresses[i] = cacheAddr;
-            assetIds[i] = cacheId;
-            assetAmounts[i] = erc1155Balances[cacheAddr][cacheId];
-            unchecked {
-                ++i;
-            }
-        }
+    function getCoolDownPeriod() public pure returns (uint256 coolDownPeriod) {
+        coolDownPeriod = COOL_DOWN_PERIOD;
     }
 
     function setAssetManager(address assetManager, bool value) external {

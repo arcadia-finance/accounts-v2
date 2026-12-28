@@ -78,6 +78,7 @@ contract Burn_WrappedAerodromeAM_Fuzz_Test is WrappedAerodromeAM_Fuzz_Test {
         aeroPool = createPoolAerodrome(address(asset0), address(asset1), stable);
         vm.assume(owner != address(aeroPool));
         vm.assume(owner != aeroPool.poolFees());
+        vm.assume(owner.code.length == 0);
         (poolState, positionState, fee0, fee1) = givenValidAMState(poolState, positionState, fee0, fee1);
 
         // And: That state is persisted and the pool holds claimable fees.

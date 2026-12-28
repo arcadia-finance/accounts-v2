@@ -4,6 +4,7 @@
  */
 pragma solidity ^0.8.0;
 
+import { AssetModule } from "../../../../src/asset-modules/abstracts/AbstractAM.sol";
 import { ERC20 } from "../../../../lib/solmate/src/tokens/ERC20.sol";
 import { ERC20Mock } from "../../../utils/mocks/tokens/ERC20Mock.sol";
 import {
@@ -43,6 +44,26 @@ contract ProcessIndirectWithdrawal_UniswapV3AM_Fuzz_Test is UniswapV3AM_Fuzz_Tes
     /*//////////////////////////////////////////////////////////////
                               TESTS
     //////////////////////////////////////////////////////////////*/
+    function testFuzz_Revert_processIndirectWithdrawal_NonRegistry(
+        address unprivilegedAddress,
+        address creditor,
+        address asset,
+        uint96 assetId,
+        uint256 exposureUpperAssetToAsset,
+        int256 deltaExposureUpperAssetToAsset
+    ) public {
+        // Given: The caller is not the Registry.
+        vm.assume(unprivilegedAddress != address(registry));
+
+        // When: An indirect withdrawal is processed.
+        // Then: It reverts.
+        vm.prank(unprivilegedAddress);
+        vm.expectRevert(AssetModule.OnlyRegistry.selector);
+        uniV3AM.processIndirectWithdrawal(
+            creditor, asset, assetId, exposureUpperAssetToAsset, deltaExposureUpperAssetToAsset
+        );
+    }
+
     function testFuzz_Success_processIndirectWithdrawal_WithdrawAmountOne(
         uint128 liquidity,
         int24 tickLower,
@@ -318,5 +339,120 @@ contract ProcessIndirectWithdrawal_UniswapV3AM_Fuzz_Test is UniswapV3AM_Fuzz_Tes
 
             assertEq(uniV3AM.getAssetToLiquidity(tokenId), liquidity_);
         }
+    }
+
+    function testFuzz_Success_processIndirectWithdrawal_DeltaBelowMinusOne(
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper,
+        uint112 exposureUpperAssetToAsset,
+        int256 deltaExposureUpperAssetToAsset
+    ) public {
+        // Given: A deposited position in a pool of two tokens with the same usd price.
+        pool = deployPoolAtPrices(tickCurrent, 1e18, 1e18);
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) = addLiquidityUniV3(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+        (,,,,,,, liquidity,,,,) = nonfungiblePositionManager.positions(tokenId);
+        vm.prank(users.riskManager);
+        registry.setRiskParametersOfDerivedAM(address(creditorUsd), address(uniV3AM), type(uint112).max, 100);
+        vm.prank(address(registry));
+        uniV3AM.processIndirectDeposit(
+            address(creditorUsd), address(nonfungiblePositionManager), tokenId, exposureUpperAssetToAsset, 1
+        );
+
+        // And: The exposure of the upper asset decreases by more than one position.
+        deltaExposureUpperAssetToAsset = bound(deltaExposureUpperAssetToAsset, type(int256).min + 1, -2);
+
+        // When: The indirect withdrawal is processed.
+        vm.prank(address(registry));
+        uniV3AM.processIndirectWithdrawal(
+            address(creditorUsd),
+            address(nonfungiblePositionManager),
+            tokenId,
+            exposureUpperAssetToAsset,
+            deltaExposureUpperAssetToAsset
+        );
+
+        // Then: The liquidity stored at the time of the deposit is kept.
+        assertEq(uniV3AM.getAssetToLiquidity(tokenId), liquidity);
+
+        // And: The exposure to the position and to both tokens is zero.
+        {
+            bytes32 assetKey = bytes32(abi.encodePacked(uint96(tokenId), address(nonfungiblePositionManager)));
+            (uint256 lastExposureAsset,) = uniV3AM.getAssetExposureLast(address(creditorUsd), assetKey);
+            assertEq(lastExposureAsset, 0);
+            (uint128 exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), pool.token0())));
+            assertEq(exposure, 0);
+            (exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), pool.token1())));
+            assertEq(exposure, 0);
+        }
+    }
+
+    function testFuzz_Success_processIndirectWithdrawal_DeltaAboveZero(
+        uint128 liquidity,
+        int24 tickCurrent,
+        int24 tickLower,
+        int24 tickUpper,
+        uint112 exposureUpperAssetToAsset,
+        int256 deltaExposureUpperAssetToAsset
+    ) public {
+        // Given: A deposited position in a pool of two tokens with the same usd price.
+        pool = deployPoolAtPrices(tickCurrent, 1e18, 1e18);
+        (tickLower, tickUpper) = givenValidTicks(tickLower, tickUpper);
+        liquidity = uint128(bound(liquidity, 1, pool.maxLiquidityPerTick()));
+        (uint256 tokenId,,) = addLiquidityUniV3(pool, liquidity, users.liquidityProvider, tickLower, tickUpper, false);
+        (,,,,,,, liquidity,,,,) = nonfungiblePositionManager.positions(tokenId);
+        vm.prank(users.riskManager);
+        registry.setRiskParametersOfDerivedAM(address(creditorUsd), address(uniV3AM), type(uint112).max, 100);
+        vm.prank(address(registry));
+        uniV3AM.processIndirectDeposit(
+            address(creditorUsd), address(nonfungiblePositionManager), tokenId, exposureUpperAssetToAsset, 1
+        );
+
+        // And: The exposure of the upper asset increases.
+        deltaExposureUpperAssetToAsset =
+            bound(deltaExposureUpperAssetToAsset, 1, int256(uint256(type(uint112).max)) - 1);
+
+        // When: The indirect withdrawal is processed.
+        vm.prank(address(registry));
+        uint256 usdExposureUpperAssetToAsset = uniV3AM.processIndirectWithdrawal(
+            address(creditorUsd),
+            address(nonfungiblePositionManager),
+            tokenId,
+            exposureUpperAssetToAsset,
+            deltaExposureUpperAssetToAsset
+        );
+
+        // Then: The liquidity stored at the time of the deposit is kept.
+        assertEq(uniV3AM.getAssetToLiquidity(tokenId), liquidity);
+
+        // And: The position exposure increases, both tokens keep the exposure of one position.
+        (uint256 principal0, uint256 principal1) = LiquidityAmounts.getAmountsForLiquidity(
+            uint160(calculateAndValidateRangeTickCurrent(1e18, 1e18)),
+            TickMath.getSqrtRatioAtTick(tickLower),
+            TickMath.getSqrtRatioAtTick(tickUpper),
+            liquidity
+        );
+        {
+            bytes32 assetKey = bytes32(abi.encodePacked(uint96(tokenId), address(nonfungiblePositionManager)));
+            (uint256 lastExposureAsset,) = uniV3AM.getAssetExposureLast(address(creditorUsd), assetKey);
+            assertEq(lastExposureAsset, uint256(deltaExposureUpperAssetToAsset) + 1);
+            (uint128 exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), pool.token0())));
+            assertEq(exposure, principal0);
+            (exposure,,,) =
+                erc20AM.riskParams(address(creditorUsd), bytes32(abi.encodePacked(uint96(0), pool.token1())));
+            assertEq(exposure, principal1);
+        }
+
+        // And: The usd exposure of the upper asset is its share in the usd value of the position.
+        assertEq(
+            usdExposureUpperAssetToAsset,
+            (principal0 + principal1) * exposureUpperAssetToAsset / (uint256(deltaExposureUpperAssetToAsset) + 1)
+        );
     }
 }

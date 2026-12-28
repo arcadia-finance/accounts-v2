@@ -395,18 +395,19 @@ contract GetUnderlyingAssetsAmounts_AerodromePoolAM_Fuzz_Test is AerodromePoolAM
         // For very low amounts, a rounding error already invalidates the assertions.
         // "assertApproxEqRel()" should not overflow.
         if (underlyingAssetsAmounts[0] > 1e3 && underlyingAssetsAmounts[1] > 1e3) {
-            if (
-                underlyingAssetsAmounts[0] > underlyingAssetsAmounts[1]
-                    && 1e18 * testVars.priceToken1 / testVars.priceToken0 < type(uint256).max / 1e18
-                    && underlyingAssetsAmounts[0]
-                        < type(uint256).max / 10 ** (18 + testVars.decimals1 - testVars.decimals0)
-            ) {
-                assertApproxEqRel(
-                    10 ** (18 + testVars.decimals1 - testVars.decimals0) * underlyingAssetsAmounts[0]
-                        / underlyingAssetsAmounts[1],
-                    1e18 * testVars.priceToken1 / testVars.priceToken0,
-                    1e16
-                );
+            if (testVars.priceToken1 >= testVars.priceToken0) {
+                if (
+                    1e18 * testVars.priceToken1 / testVars.priceToken0 < type(uint256).max / 1e18
+                        && underlyingAssetsAmounts[0]
+                            < type(uint256).max / 10 ** (18 + testVars.decimals1 - testVars.decimals0)
+                ) {
+                    assertApproxEqRel(
+                        10 ** (18 + testVars.decimals1 - testVars.decimals0) * underlyingAssetsAmounts[0]
+                            / underlyingAssetsAmounts[1],
+                        1e18 * testVars.priceToken1 / testVars.priceToken0,
+                        1e16
+                    );
+                }
             } else if (
                 1e18 * testVars.priceToken0 / testVars.priceToken1 < type(uint256).max / 1e18
                     && underlyingAssetsAmounts[1]

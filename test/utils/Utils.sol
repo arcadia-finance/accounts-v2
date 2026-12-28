@@ -146,6 +146,36 @@ library Utils {
     }
 
     /**
+     * @notice Deploys bytecode to a given address.
+     * @param bytecode The creation bytecode, followed by the constructor arguments.
+     * @param to The address to deploy to.
+     */
+    function deployBytecodeTo(bytes memory bytecode, address to) internal {
+        vm.etch(to, bytecode);
+        (bool success, bytes memory runtimeBytecode) = to.call("");
+        require(success);
+        vm.etch(to, runtimeBytecode);
+    }
+
+    /**
+     * @notice Returns the creation bytecode of an artifact, linked against its library.
+     * @param artifact The path of the artifact.
+     * @param library_ The address of the library.
+     * @return bytecode The linked creation bytecode.
+     */
+    function getLinkedBytecode(string memory artifact, address library_) internal view returns (bytes memory bytecode) {
+        string memory object = vm.parseJsonString(vm.readFile(artifact), ".bytecode.object");
+        string[] memory parts = vm.split(object, "__");
+        require(
+            parts.length > 1, "Artifact is already linked: remove the libraries entry from foundry.toml and rebuild."
+        );
+        string memory placeholder = string.concat("__", parts[1], "__");
+        bytecode = vm.parseBytes(
+            vm.replace(object, placeholder, vm.replace(vm.toString(abi.encodePacked(library_)), "0x", ""))
+        );
+    }
+
+    /**
      * @dev Non-optimised code to replace a certain 32 bytes sequence in a longer bytes object.
      * @dev Assumes the 32 bytes sequence is exactly once present in the bytes object.
      * Reverts if it is not present and only replaces first occurrence if present multiple times.

@@ -4,6 +4,8 @@
  */
 pragma solidity ^0.8.0;
 
+import { BadERC721TokenReceiver } from "../../../utils/mocks/BadERC721TokenReceiver.sol";
+import { ReenteringERC721TokenReceiver } from "../../../utils/mocks/ReenteringERC721TokenReceiver.sol";
 import {
     StakedMetadex03AM_Fuzz_Test,
     AbstractStakingAM_Fuzz_Test,
@@ -24,6 +26,42 @@ contract Mint_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Test {
         StakedMetadex03AM_Fuzz_Test.setUp();
     }
 
+    function testFuzz_Revert_mint_Reentered(
+        uint128 amount,
+        uint256 positionId,
+        uint128 amountReentered,
+        address asset,
+        uint256 index
+    ) public {
+        // Given: The metadex03Pool and its gauge are onboarded.
+        _addGauge();
+
+        // And: A contract holds LP of the pool.
+        ReenteringERC721TokenReceiver account_ = new ReenteringERC721TokenReceiver();
+        amount = uint128(bound(amount, 1, type(uint128).max));
+        deal(address(metadex03Pool), address(account_), amount);
+
+        // And: The contract calls a guarded function when it receives the position.
+        bytes[] memory calls = new bytes[](8);
+        calls[0] = abi.encodeCall(stakedMetadex03AM.mint, (asset, amountReentered));
+        calls[1] = abi.encodeCall(stakedMetadex03AM.increaseLiquidity, (positionId, amountReentered));
+        calls[2] = abi.encodeCall(stakedMetadex03AM.burn, (positionId));
+        calls[3] = abi.encodeCall(stakedMetadex03AM.decreaseLiquidity, (positionId, amountReentered));
+        calls[4] = abi.encodeWithSignature("claimReward(uint256)", positionId);
+        calls[5] = abi.encodeCall(stakedMetadex03AM.claimDeferredRewards, (asset, positionId));
+        calls[6] = abi.encodeCall(stakedMetadex03AM.emergencyBurn, (positionId));
+        calls[7] = abi.encodeCall(stakedMetadex03AM.claimSurplus, ());
+        account_.setData(calls[bound(index, 0, calls.length - 1)]);
+
+        // When: The contract mints a position.
+        // Then: It reverts.
+        vm.startPrank(address(account_));
+        metadex03Pool.approve(address(stakedMetadex03AM), amount);
+        vm.expectRevert("REENTRANCY");
+        stakedMetadex03AM.mint(address(metadex03Pool), amount);
+        vm.stopPrank();
+    }
+
     function testFuzz_Revert_mint_ZeroAmount(address asset) public {
         // Given: Any asset.
 
@@ -31,6 +69,32 @@ contract Mint_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Test {
         // Then: It reverts.
         vm.expectRevert(StakingAM.ZeroAmount.selector);
         stakedMetadex03AM.mint(asset, 0);
+    }
+
+    function testFuzz_Revert_mint_TransferFails(
+        address account_,
+        uint128 amount,
+        uint256 balance,
+        uint256 allowance,
+        bool approved
+    ) public {
+        // Given: The metadex03Pool and its gauge are onboarded.
+        _addGauge();
+
+        // And: The LP balance or the allowance of the account is below the amount.
+        vm.assume(account_ != address(0));
+        amount = uint128(bound(amount, 1, type(uint128).max));
+        balance = approved ? bound(balance, 0, amount - 1) : amount;
+        allowance = approved ? amount : bound(allowance, 0, amount - 1);
+        deal(address(metadex03Pool), account_, balance);
+
+        // When: The account mints a position.
+        // Then: It reverts.
+        vm.startPrank(account_);
+        metadex03Pool.approve(address(stakedMetadex03AM), allowance);
+        vm.expectRevert("TRANSFER_FROM_FAILED");
+        stakedMetadex03AM.mint(address(metadex03Pool), amount);
+        vm.stopPrank();
     }
 
     function testFuzz_Revert_mint_AssetNotAllowed(uint8 assetDecimals, uint128 amount, address account_) public {
@@ -49,6 +113,24 @@ contract Mint_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Test {
         vm.prank(account_);
         vm.expectRevert(StakingAM.AssetNotAllowed.selector);
         stakedMetadex03AM.mint(asset, amount);
+    }
+
+    function testFuzz_Revert_mint_RecipientRefusesERC721(uint128 amount) public {
+        // Given: The metadex03Pool and its gauge are onboarded.
+        _addGauge();
+
+        // And: A contract that refuses ERC721 tokens holds LP of the pool.
+        address account_ = address(new BadERC721TokenReceiver());
+        amount = uint128(bound(amount, 1, type(uint128).max));
+        deal(address(metadex03Pool), account_, amount);
+
+        // When: The contract mints a position.
+        // Then: It reverts.
+        vm.startPrank(account_);
+        metadex03Pool.approve(address(stakedMetadex03AM), amount);
+        vm.expectRevert("UNSAFE_RECIPIENT");
+        stakedMetadex03AM.mint(address(metadex03Pool), amount);
+        vm.stopPrank();
     }
 
     function testFuzz_Success_mint_OtherPenaltyWindowOpen(
@@ -263,6 +345,35 @@ contract Mint_StakedMetadex03AM_Fuzz_Test is StakedMetadex03AM_Fuzz_Test {
 
         // Then: The position is minted.
         assertEq(stakedMetadex03AM.ownerOf(positionId), users.liquidityProvider);
+    }
+
+    function testFuzz_Success_mint_DonationBooked(
+        StakingAMStateForSurplus memory surplusState,
+        uint128 amount,
+        uint256 donation
+    ) public {
+        // Given: A valid surplus state.
+        givenValidStakingAMState(surplusState);
+        setStakedMetadex03AMState(surplusState);
+
+        // And: The metadex03Pool and its gauge are onboarded.
+        _addGauge();
+
+        // And: Reward tokens reached the Asset Module outside an interaction.
+        donation = bound(donation, 1, type(uint128).max);
+        deal(receiptToken, address(stakedMetadex03AM), surplusState.lastRewardBalance + donation);
+
+        // When: The liquidity provider mints a position.
+        amount = uint128(bound(amount, 1, type(uint128).max));
+        uint256 positionId = _mintPosition(users.liquidityProvider, amount);
+
+        // Then: The donation is booked as surplus, the position is credited nothing.
+        assertEq(stakedMetadex03AM.bookedSurplus(), surplusState.bookedSurplus + donation);
+        (,,, uint128 lastRewardPosition) = stakedMetadex03AM.positionState(positionId);
+        assertEq(lastRewardPosition, 0);
+
+        // And: The reward token balance is cached.
+        assertEq(stakedMetadex03AM.getLastRewardBalance(), surplusState.lastRewardBalance + donation);
     }
 
     function testFuzz_Success_mint_DonationNotCredited(
